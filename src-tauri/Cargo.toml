@@ -75,7 +75,7 @@ qrcode = { version = "0.14", default-features = false, features = ["svg"] }
 [dev-dependencies]
 proptest = "1"
 tempfile = "3"
-wasmparser = { version = "=0.259.0", default-features = false, features = ["std", "validate", "features", "simd"] }
+wasmparser = { version = "=0.261.0", default-features = false, features = ["std", "validate", "features", "simd"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
