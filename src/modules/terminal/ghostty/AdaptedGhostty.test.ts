@@ -28,6 +28,42 @@ describe.each([
   });
 
   describe("Terax Ghostty WASM adaptation", () => {
+    describe("cursor state", () => {
+      it.each(["block", "underline", "bar"] as const)(
+        "round-trips the configured %s cursor",
+        (style) => {
+          const terminal = ghostty.createTerminal(16, 4);
+          try {
+            for (const blinking of [false, true]) {
+              terminal.setCursorOptions(style, blinking);
+              const state = terminal.updateRenderState();
+              expect(state.cursor).toMatchObject({ style, blinking });
+            }
+          } finally {
+            terminal.dispose();
+          }
+        },
+      );
+
+      it.each([
+        [1, "block", true],
+        [2, "block", false],
+        [3, "underline", true],
+        [4, "underline", false],
+        [5, "bar", true],
+        [6, "bar", false],
+      ] as const)("decodes DECSCUSR %s", (parameter, style, blinking) => {
+        const terminal = ghostty.createTerminal(16, 4);
+        try {
+          terminal.write(new TextEncoder().encode(`\x1b[${parameter} q`));
+          const state = terminal.updateRenderState();
+          expect(state.cursor).toMatchObject({ style, blinking });
+        } finally {
+          terminal.dispose();
+        }
+      });
+    });
+
     it("reports when a shell requires direct terminal input", () => {
       const terminal = ghostty.createTerminal(16, 4);
       try {
