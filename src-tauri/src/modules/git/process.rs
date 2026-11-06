@@ -15,9 +15,9 @@ use crate::modules::git::types::{
     GitOutput, TextSource, DEFAULT_TIMEOUT_SECS, MAX_FILE_BYTES, MAX_OUTPUT_BYTES,
     MAX_TIMEOUT_SECS, MIN_GIT_VERSION,
 };
-use crate::modules::workspace::{WorkspaceEnv, SSH_UNSUPPORTED};
 #[cfg(windows)]
 use crate::modules::workspace::validate_wsl_distro_name;
+use crate::modules::workspace::{WorkspaceEnv, SSH_UNSUPPORTED};
 
 #[derive(Clone)]
 enum Availability {
@@ -246,10 +246,11 @@ where
     S: AsRef<OsStr>,
 {
     let dur = Duration::from_secs(timeout_secs.clamp(1, MAX_TIMEOUT_SECS));
-    let args: Vec<OsString> = args
+    let mut args: Vec<OsString> = args
         .into_iter()
         .map(|arg| arg.as_ref().to_os_string())
         .collect();
+    harden_inspection(&mut args);
     let mut cmd = build_git_command(workspace, cwd, &args)?;
     cmd.env("GIT_TERMINAL_PROMPT", "0")
         .env("GIT_ASKPASS", "")
@@ -303,6 +304,37 @@ where
         timed_out,
         truncated: stdout_truncated,
     })
+}
+
+// Fsmonitor is an executable repository setting, even for status. User-requested
+// write hooks remain enabled; no passive diff surface needs external converters.
+fn harden_inspection(args: &mut Vec<OsString>) {
+    let mut command = 0;
+    while command < args.len() {
+        if args[command] == "-c" || args[command] == "-C" {
+            command += 2;
+        } else if args[command].to_string_lossy().starts_with('-') {
+            command += 1;
+        } else {
+            break;
+        }
+    }
+    if command < args.len() {
+        if matches!(
+            args[command].to_str(),
+            Some("diff" | "show" | "log" | "diff-tree" | "diff-index" | "diff-files")
+        ) {
+            args.splice(
+                command + 1..command + 1,
+                ["--no-ext-diff".into(), "--no-textconv".into()],
+            );
+        }
+        args.splice(
+            command..command,
+            // Git 2.23 treats "false" as a hook filename; an empty path disables it.
+            ["-c".into(), "core.fsmonitor=".into()],
+        );
+    }
 }
 
 fn build_git_command(
@@ -416,7 +448,7 @@ fn drain<R: Read>(reader: &mut R, prealloc: usize) -> (Vec<u8>, bool) {
 #[cfg(test)]
 mod tests {
     use super::{
-        build_git_command, classify_auth_error, decode_text, parse_git_version,
+        build_git_command, classify_auth_error, decode_text, harden_inspection, parse_git_version,
         prune_expired_availability_entries, version_meets_minimum, Availability, AvailabilityCache,
         AVAILABILITY_TTL,
     };
@@ -426,6 +458,27 @@ mod tests {
     use std::collections::HashMap;
     use std::ffi::OsString;
     use std::time::{Duration, Instant};
+
+    #[test]
+    fn inspection_disables_fsmonitor_as_an_empty_hook_path_for_git_2_23() {
+        let mut args: Vec<OsString> = ["-c", "core.fsmonitor=false", "status", "--porcelain"]
+            .into_iter()
+            .map(OsString::from)
+            .collect();
+        harden_inspection(&mut args);
+        assert_eq!(
+            args,
+            [
+                "-c",
+                "core.fsmonitor=false",
+                "-c",
+                "core.fsmonitor=",
+                "status",
+                "--porcelain"
+            ]
+            .map(OsString::from)
+        );
+    }
 
     #[test]
     fn extracts_simple_version() {
@@ -593,10 +646,10 @@ mod tests {
 
     #[test]
     fn leaves_unrelated_stderr_untouched() {
-        assert!(
-            classify_auth_error("fatal: not a git repository (or any of the parent directories)")
-                .is_none()
-        );
+        assert!(classify_auth_error(
+            "fatal: not a git repository (or any of the parent directories)"
+        )
+        .is_none());
         assert!(classify_auth_error("").is_none());
         assert!(
             classify_auth_error("error: RPC failed because the HTTP client could not connect")
