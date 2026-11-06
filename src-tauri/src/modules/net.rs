@@ -22,6 +22,12 @@ const HEADER_BLOCKLIST: &[&str] = &[
     "expect",
 ];
 
+/// DNS redirects must retain the pinned hostname, including with private
+/// access. Unclassified DNS answers could otherwise reach metadata services.
+fn dns_redirect_stays_pinned(host: &str, previous: Option<&reqwest::Url>) -> bool {
+    previous.is_some_and(|prev| prev.host_str() == Some(host))
+}
+
 fn is_blocked_host_name(host: &str) -> bool {
     let host = host.to_ascii_lowercase();
     matches!(
@@ -286,12 +292,8 @@ fn build_safe_client(
                 if !allow_private && matches!(k, IpKind::Loopback | IpKind::Private) {
                     return attempt.stop();
                 }
-            } else if !allow_private {
-                if let Some(prev) = attempt.previous().last() {
-                    if prev.host_str() != Some(host) {
-                        return attempt.stop();
-                    }
-                }
+            } else if !dns_redirect_stays_pinned(host, attempt.previous().last()) {
+                return attempt.stop();
             }
             attempt.follow()
         }))
@@ -438,6 +440,19 @@ pub async fn ai_http_stream(
 mod tests {
     use super::*;
     use std::net::Ipv4Addr;
+
+    #[test]
+    fn dns_redirects_stay_on_the_pinned_host_even_with_private_access() {
+        let from = reqwest::Url::parse("http://models.internal:11434/v1").unwrap();
+        assert!(dns_redirect_stays_pinned("models.internal", Some(&from)));
+        // An unchecked hostname must never reach the default resolver, even
+        // when it looks benign: it could resolve to a metadata address.
+        assert!(!dns_redirect_stays_pinned(
+            "model-redirect.example",
+            Some(&from)
+        ));
+        assert!(!dns_redirect_stays_pinned("models.internal", None));
+    }
 
     #[test]
     fn metadata_ips_classified_as_blocked() {
