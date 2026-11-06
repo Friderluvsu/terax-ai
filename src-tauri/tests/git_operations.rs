@@ -624,3 +624,25 @@ fn passive_inspection_never_runs_repository_helpers() {
         );
     }
 }
+
+#[test]
+fn discovery_does_not_expand_an_authorized_subdirectory() {
+    if skip_if_no_git() {
+        return;
+    }
+    let fx = GitRepoFixture::new();
+    let nested = fx.repo_path.join("nested");
+    std::fs::create_dir(&nested).unwrap();
+    let registry = WorkspaceRegistry::default();
+    registry.authorize(&nested).unwrap();
+    let root = std::fs::canonicalize(&fx.repo_path).unwrap();
+    assert!(matches!(
+        operations::resolve_repo(&registry, &to_canon(&nested), &fx.workspace),
+        Err(GitError::PathOutsideWorkspace(path)) if path == root
+    ));
+    assert!(matches!(
+        operations::panel_snapshot(&registry, &to_canon(&nested), &fx.workspace),
+        Err(GitError::PathOutsideWorkspace(path)) if path == root
+    ));
+    assert!(!registry.is_authorized(&fx.repo_path));
+}
