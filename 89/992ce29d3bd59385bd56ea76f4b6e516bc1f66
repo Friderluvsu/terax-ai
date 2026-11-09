@@ -1,0 +1,37 @@
+.github/workflows/fork-release.yml
+  s_e225250414b609::t_0c9a8464d2c201 3,82,87,89,91
+FORK.md
+  s_e225250414b609::t_937637bbd8a6c8 10-11
+docs/fork/README.md
+  s_e225250414b609::t_ae4f13ec25f51a 15
+scripts/README.md
+  s_e225250414b609::t_d388a042801b43 19-20
+scripts/fork/agent-env.sh
+  s_e225250414b609::t_b563e58ddf3916 4
+scripts/fork/release.sh
+  s_e225250414b609::t_013b38edc0b8cb 2-6,22,36,43
+src-tauri/src/lib.rs
+  s_e225250414b609::t_208c5913adf049 218
+src-tauri/src/modules/control.rs
+  s_e225250414b609::t_db73ad8562a01c 1063,1065
+src-tauri/src/modules/pty/shell_init.rs
+  s_e225250414b609::t_556926beeee995 1-2,6,25-47,419,834,1141-1159
+src-tauri/tauri.fork.conf.json
+  s_e225250414b609::t_71d1646bc16061 2,5-13
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.18",
+  "base_commit_sha": "89992ce29d3bd59385bd56ea76f4b6e516bc1f66",
+  "prompts": {},
+  "sessions": {
+    "s_e225250414b609": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f6987f0b-17cb-4cac-9008-e59383b7f8ee",
+        "model": "unknown"
+      },
+      "human_author": "zakir-gadilov <zakir.gadilov.ext@socialnative.com>"
+    }
+  }
+}
