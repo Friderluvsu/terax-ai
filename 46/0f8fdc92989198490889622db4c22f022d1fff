@@ -1,0 +1,207 @@
+TERAX.md
+  s_e2dd75ca12ea7b::t_bfc46b534c31c7 369-370,422
+src-tauri/Cargo.lock
+  s_5b5be72adcdf17::t_1840314f53fbff 5063
+src-tauri/Cargo.toml
+  s_5b5be72adcdf17::t_ce95e1ce55f324 48
+src-tauri/crates/terax-cli/src/hook.rs
+  s_5b5be72adcdf17::t_6fb500a632de3b 114-116
+src-tauri/crates/terax-control-protocol/src/hook/mod.rs
+  s_5b5be72adcdf17::t_6ef65b7e91993b 40-42,55,69-83,257-275,286
+src-tauri/crates/terax-control-protocol/src/lib.rs
+  s_e2dd75ca12ea7b::t_fa92087c4ff99d 23,41,163-173,483
+src-tauri/src/lib.rs
+  s_5153d1fdfd4a37::t_410c797ddd36c9 417-418,420-424
+src-tauri/src/modules/agent_events.rs
+  s_5b5be72adcdf17::t_8c323df5467492 425-426
+src-tauri/src/modules/control.rs
+  s_e2dd75ca12ea7b::t_30e8c54d195df0 15-23,31,632,644-689,1498
+src-tauri/src/modules/fs/watch.rs
+  s_00907f034fccd0::t_c39c13345d4042 91-95,116-119,135-138,594-598
+src-tauri/src/modules/git/branch.rs
+  s_00907f034fccd0::t_e7cab2a85bf0c7 211
+src-tauri/src/modules/git/checkpoint.rs
+  s_00907f034fccd0::t_664e1b51dad7b7 96-97,1454-1457,1481-1484,1523-1526
+src-tauri/src/modules/git/operations.rs
+  s_00907f034fccd0::t_2769cc5aa671bf 516-518
+src-tauri/src/modules/git/review.rs
+  s_00907f034fccd0::t_8ee112e360ee24 20-21
+src-tauri/src/modules/lsp/framing.rs
+  s_00907f034fccd0::t_0215af5005866e 23-26,72-75,148-151,172-175
+src-tauri/src/modules/lsp/mod.rs
+  s_00907f034fccd0::t_65d011e9360a5c 36-42
+src-tauri/src/modules/mobile/alarm.rs
+  s_00907f034fccd0::t_b1f74511e18a71 1-198
+src-tauri/src/modules/mobile/crypto.rs
+  s_5b5be72adcdf17::t_d83d39885eb646 1-225
+src-tauri/src/modules/mobile/http.rs
+  s_5b5be72adcdf17::t_2f8fa0c0793e9d 216,218,222-223
+src-tauri/src/modules/mobile/interop_harness.cjs
+  s_5b5be72adcdf17::t_e187aad5baa3e5 1-39
+src-tauri/src/modules/mobile/mac.rs
+  s_d968f5aff9f546::t_b989d48d6e3d09 1-527
+src-tauri/src/modules/mobile/mod.rs
+  s_5153d1fdfd4a37::t_af8dd2fe594a97 3-5,7-8,10-13,15,17-19,31,33,37-38,47-74,100-101,105-118,135-171,180-183,209-210,213-214,216-234,241,273-388,416-420,423,425-431,437-439,461-464,477-497,510-513,518-627,647-649,698,701-704,708-712,714-727,729,733-745,747-796,798-807,810-832,834-925,961-1101
+src-tauri/src/modules/mobile/page/app.css
+  s_00907f034fccd0::t_95a2bbb5bd271b 11-16,32-33,35-38,41,74-75,122-165,168-170,172-173,175-306,309-311,313-343,345-552,554-624,630,633-635,637,640,642,644-648,655-696
+src-tauri/src/modules/mobile/page/app.js
+  s_00907f034fccd0::t_290d7f29b84523 3-4,9-58,62-70,80-112,129-137,139-141,144-150,152,158-161,172-178,182-183,185-186,189-197,201,204,208-209,211-212,215-266,292-295,303-305,320-335,337-376,378,382-438,447,450,455-469,471-472,477-486,491,493-498,500-502,511-513,520,522-598,607,619-625,629-631,638-658,660-661,687,700-704,706-739,743,747,750-881,887-1034,1049,1062-1249,1251-1374,1376-1732
+src-tauri/src/modules/mobile/page/crypto.js
+  s_5b5be72adcdf17::t_f58eabbecfb75c 1-112
+src-tauri/src/modules/mobile/page/index.html
+  s_00907f034fccd0::t_ecb3dc2bbd4334 5,9-13,15-16,19-34,37,42-116,119-153
+src-tauri/src/modules/mobile/page/manifest.webmanifest
+  s_00907f034fccd0::t_313bd877cdb047 1-15
+src-tauri/src/modules/mobile/page/screen.js
+  s_00907f034fccd0::t_78a4020a133a97 1-189
+src-tauri/src/modules/mobile/page/sw.js
+  s_00907f034fccd0::t_467d2b1387b44e 1-55
+src-tauri/src/modules/mobile/pairing.rs
+  s_5b5be72adcdf17::t_fc3ec0fa67c66c 1-748
+src-tauri/src/modules/mobile/process.rs
+  s_5b5be72adcdf17::t_e41043da0e0fae 1-159
+src-tauri/src/modules/mobile/push.rs
+  s_d968f5aff9f546::t_3deab875999a22 1-297
+src-tauri/src/modules/mobile/webpush.rs
+  s_5b5be72adcdf17::t_aed351a86b059c 1-803
+src-tauri/src/modules/mod.rs
+  s_5153d1fdfd4a37::t_60cc25507d3d91 18-19,23-24
+src-tauri/src/modules/proc/rss.rs
+  s_00907f034fccd0::t_7551045d8e8419 37
+src-tauri/src/modules/pty/agent_detect.rs
+  s_e2dd75ca12ea7b::t_8c93f1d444c79a 28-73,115-139,258-260,292-296,561-563,650-653,667-671,676,682-684,687-700,708-715,741-745,825-827,833-836,865-915,924-927,933-936,959-966,968-971,987-990,1026-1037,1070-1073,1075-1078,1086-1089,1097-1100,1108-1115,1122-1125,1128-1131,1171-1174,1225-1228,1254-1258,1261-1264,1266-1269,1274-1280,1282-1285,1355-1359,1445-1448,1450-1457,1465-1468,1476-1479
+src-tauri/src/modules/pty/da_filter.rs
+  s_00907f034fccd0::t_88f42ae4d91925 115,909-910,1131-1134
+src-tauri/src/modules/pty/hub.rs
+  s_00907f034fccd0::t_539a07b40ca72f 2055-2058
+src-tauri/src/modules/pty/mod.rs
+  s_00907f034fccd0::t_41bb95a261e7b3 95-108,270-277
+src-tauri/src/modules/pty/shell_init.rs
+  s_5b5be72adcdf17::t_ba48fe867d92f1 417-422,427-441,607-633
+src-tauri/src/modules/reveal.rs
+  s_e2dd75ca12ea7b::t_339c5c7a8f9106 1-105
+src-tauri/src/modules/shell/mod.rs
+  s_00907f034fccd0::t_fdafff22a2af78 16-17
+src-tauri/src/modules/workspace.rs
+  s_00907f034fccd0::t_bf58434fb1d7ee 1453-1456,1461-1468,1492-1495,1498-1502
+src/app/App.tsx
+  s_5153d1fdfd4a37::t_9f84558beba9e0 45-49,745-746,1098-1103,1661-1670
+src/modules/agents/components/AgentNotificationsBridge.tsx
+  s_00907f034fccd0::t_ccfaee2b78e40b 1-5,71-81,101,116,131,150-164
+src/modules/agents/lib/agentIcon.test.ts
+  s_e2dd75ca12ea7b::t_6c5bf5a9fbdc7a 1-37
+src/modules/agents/lib/agentIcon.tsx
+  s_e2dd75ca12ea7b::t_b71903ed900c00 6,9-10,14-15,17,36-76,78-81,83-85,97-100,114
+src/modules/agents/lib/route.test.ts
+  s_5b5be72adcdf17::t_0d7507360195e2 12,27,36,107-180
+src/modules/agents/lib/route.ts
+  s_5b5be72adcdf17::t_5eb51fc65c030a 5,56-57,59-61,72-76
+src/modules/control/index.ts
+  s_5153d1fdfd4a37::t_3d3ecd8cb1fae6 1,3
+src/modules/control/lib/paneFocusReport.ts
+  s_5153d1fdfd4a37::t_c901a9e6ddd5b8 1-44
+src/modules/control/lib/paneReveal.test.ts
+  s_e2dd75ca12ea7b::t_0b826c9b50edc0 1-86
+src/modules/control/lib/paneReveal.ts
+  s_e2dd75ca12ea7b::t_0fdd4b194758fb 1-63
+src/modules/control/revealPane.ts
+  s_e2dd75ca12ea7b::t_ad8e28fc377fd7 1-25
+src/modules/control/useControlBridge.ts
+  s_e2dd75ca12ea7b::t_a9c198bececde2 16-20,59,128,210-216,223-225,268
+src/modules/mobile/MobileAccessButton.tsx
+  s_5b5be72adcdf17::t_38bd54667c229e 8,11,25-31
+src/modules/mobile/MobileAccessPanel.tsx
+  s_00907f034fccd0::t_f89ceec85b8425 3-5,8,11,38,49,52-53,55,58-62,66,74-83,85-90,103-109,117,127-131,133,146,148-181,186,188,190-219,221,232,235,246,254-270
+src/modules/mobile/lib/labels.test.ts
+  s_00907f034fccd0::t_c20d01a6497162 1-33
+src/modules/mobile/lib/labels.ts
+  s_00907f034fccd0::t_09acf878dd119d 1-22
+src/modules/mobile/lib/pageScreen.test.ts
+  s_00907f034fccd0::t_2155830765fce1 1-351
+src/modules/mobile/lib/protocol.test.ts
+  s_00907f034fccd0::t_dee60a17c5b3ff 8-10,12,14,82-95,139-215
+src/modules/mobile/lib/protocol.ts
+  s_00907f034fccd0::t_8c48ef6ebce060 7-11,15-19,34-46,99-107,162-201
+src/modules/mobile/lib/push.ts
+  s_00907f034fccd0::t_cc80bbf4f97c69 1-38
+src/modules/mobile/lib/status.ts
+  s_00907f034fccd0::t_e2933a945b1355 10-11,15-21,31-32
+src/modules/mobile/useMobileBridge.ts
+  s_00907f034fccd0::t_18586ef1cb5ed9 1-9,17,22,24,27-28,30,32,34,38,42-48,50,54-57,60-83,96-112,116,120-122,125-150,182,186-187,189-197,206-212,235
+src/modules/settings/store.ts
+  s_00907f034fccd0::t_4c0b532b55329b 171-172,281,386,555,936-939,1159
+src/modules/terminal/PaneTreeView.tsx
+  s_e2dd75ca12ea7b::t_22dff5b00a441a 6,11,34,70,85,155-187
+src/modules/terminal/lib/paneFlash.test.ts
+  s_e2dd75ca12ea7b::t_f10761c7b949b6 1-20
+src/styles/globals.css
+  s_e2dd75ca12ea7b::t_ccc75ae94ec792 583-633,645-650,668-670
+src-tauri/src/modules/mobile/webpush_harness.cjs
+  s_0ce5130b5af5a1::t_3cf52aa9cb69ef 1-80
+src/modules/agents/lib/format.ts
+  s_e2dd75ca12ea7b::t_534af9ef6907d3 9-19
+src/modules/agents/lib/macRest.test.ts
+  s_5b5be72adcdf17::t_74e4fcbb1bcfa5 1-32
+src/modules/agents/lib/macRest.ts
+  s_5b5be72adcdf17::t_8e56f61b7ac8cf 1-21
+src/modules/mobile/lib/push.test.ts
+  s_00907f034fccd0::t_0697257d630140 1-29
+src/modules/terminal/lib/paneFlash.ts
+  s_e2dd75ca12ea7b::t_42b62c20d660a1 1-33
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.18",
+  "base_commit_sha": "460f8fdc92989198490889622db4c22f022d1fff",
+  "prompts": {},
+  "sessions": {
+    "s_00907f034fccd0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "83cc590c-8813-4a1f-a240-1aacd2fc5adf",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "zakir-gadilov <zakir.gadilov.ext@socialnative.com>"
+    },
+    "s_0ce5130b5af5a1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-aad1f7c52dec094d8",
+        "model": "unknown"
+      },
+      "human_author": "zakir-gadilov <zakir.gadilov.ext@socialnative.com>"
+    },
+    "s_5153d1fdfd4a37": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "91793697-dabe-4ed4-8afe-93c9c3f95014",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "zakir-gadilov <zakir.gadilov.ext@socialnative.com>"
+    },
+    "s_5b5be72adcdf17": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "49b35299-9597-4bd9-82f0-bc0c0a0c1b02",
+        "model": "unknown"
+      },
+      "human_author": "zakir-gadilov <zakir.gadilov.ext@socialnative.com>"
+    },
+    "s_d968f5aff9f546": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4740b5aa-3e69-4e56-bf1f-5aa7d47fb0cc",
+        "model": "claude-fable-5-1"
+      },
+      "human_author": "zakir-gadilov <zakir.gadilov.ext@socialnative.com>"
+    },
+    "s_e2dd75ca12ea7b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "aec256f6-353f-44f4-837b-f467aa6df8be",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "zakir-gadilov <zakir.gadilov.ext@socialnative.com>"
+    }
+  }
+}
