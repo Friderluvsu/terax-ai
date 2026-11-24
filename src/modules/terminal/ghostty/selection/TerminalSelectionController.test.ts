@@ -223,6 +223,26 @@ describe("terminal selection pointer ownership", () => {
     },
   );
 
+  it("selects words and lines using the native mouse click count", () => {
+    const fixture = dragFixture();
+    try {
+      expect(fixture.pointer("pointerdown", 35, 10, { detail: 0 })).toBe(true);
+      expect(fixture.mouseDown(2, 35)).toBe(false);
+      fixture.pointer("pointerup", 35);
+      expect(fixture.controller.value?.anchor.column).toBe(3);
+      expect(fixture.controller.value?.focus.column).toBe(3);
+
+      fixture.pointer("pointerdown", 35, 10, { detail: 0 });
+      fixture.mouseDown(3, 35);
+      fixture.pointer("pointerup", 35);
+      expect(fixture.controller.value?.anchor.column).toBe(0);
+      expect(fixture.controller.value?.focus.column).toBe(79);
+      expect(fixture.onClick).not.toHaveBeenCalled();
+    } finally {
+      fixture.controller.dispose();
+    }
+  });
+
   it("keeps the pending anchor pinned across reflow and discards it on lost capture", () => {
     const fixture = dragFixture();
     fixture.pointer("pointerdown", 15);
@@ -436,6 +456,15 @@ function dragFixture(realModel?: GhosttyTerminalModelApi) {
     setButtons: (value: number) => {
       buttons = value;
     },
+    mouseDown: (detail: number, clientX: number) =>
+      target.dispatchEvent(
+        Object.assign(new Event("mousedown", { cancelable: true }), {
+          button: 0,
+          detail,
+          clientX,
+          clientY: 10,
+        }),
+      ),
   };
 }
 
@@ -457,9 +486,9 @@ describe("terminal link pointer activation", () => {
     return { ...fixture, onOpenLink, onCellClick };
   }
 
-  it("opens a link once using pointer events even when pointerdown cancels mouse events", () => {
+  it("opens a link once using pointer events", () => {
     const f = linkFixture();
-    expect(f.pointer("pointerdown", 25)).toBe(false);
+    f.pointer("pointerdown", 25);
     f.pointer("pointerup", 25);
     expect(f.onOpenLink).toHaveBeenCalledExactlyOnceWith(
       "https://example.com/terminal",
