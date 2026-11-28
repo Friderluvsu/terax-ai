@@ -5,6 +5,7 @@ import type {
 } from "../GhosttyTerminalModel";
 
 type SelectionMode = "character" | "word" | "line";
+const MOUSE_DRAG_THRESHOLD_PX = 3;
 
 export type TerminalSelectionBounds = {
   readonly startLine: number;
@@ -34,6 +35,7 @@ export class TerminalSelectionController {
     null;
   private mode: SelectionMode = "character";
   private pointerId: number | null = null;
+  private mousePress: { x: number; y: number } | null = null;
   private meaningful = false;
   private downDetail = 0;
   private lastClientX = 0;
@@ -122,6 +124,7 @@ export class TerminalSelectionController {
     const { target } = this.options;
     const pointerId = this.pointerId;
     this.pointerId = null;
+    this.mousePress = null;
     if (!this.meaningful) this.clear();
     if (pointerId !== null && target.hasPointerCapture(pointerId)) {
       target.releasePointerCapture(pointerId);
@@ -149,6 +152,10 @@ export class TerminalSelectionController {
     event.stopPropagation();
     this.pointerId = event.pointerId;
     this.downDetail = event.detail;
+    this.mousePress =
+      event.pointerType === "mouse"
+        ? { x: event.clientX, y: event.clientY }
+        : null;
     this.options.target.setPointerCapture(event.pointerId);
     this.lastClientX = event.clientX;
     this.lastClientY = event.clientY;
@@ -180,6 +187,7 @@ export class TerminalSelectionController {
       return;
     }
     event.preventDefault();
+    if (!this.passedMouseDragThreshold(event)) return;
     this.lastClientX = event.clientX;
     this.lastClientY = event.clientY;
     this.updateFocus(event);
@@ -189,7 +197,7 @@ export class TerminalSelectionController {
   private readonly handlePointerUp = (event: PointerEvent): void => {
     if (event.pointerId !== this.pointerId) return;
     event.preventDefault();
-    this.updateFocus(event);
+    if (this.passedMouseDragThreshold(event)) this.updateFocus(event);
     const clicked =
       !this.meaningful && event.button === 0 && this.downDetail <= 1;
     if (!this.meaningful) {
@@ -202,11 +210,21 @@ export class TerminalSelectionController {
       this.options.target.releasePointerCapture(event.pointerId);
     }
     this.pointerId = null;
+    this.mousePress = null;
     this.stopAutoScroll();
     if (!clicked) return;
     const cell = this.cellFromClient(event.clientX, event.clientY);
     if (cell) this.options.onClick?.(cell, event);
   };
+
+  private passedMouseDragThreshold(event: PointerEvent): boolean {
+    if (this.meaningful || !this.mousePress) return true;
+    const dx = event.clientX - this.mousePress.x;
+    const dy = event.clientY - this.mousePress.y;
+    if (dx * dx + dy * dy < MOUSE_DRAG_THRESHOLD_PX ** 2) return false;
+    this.mousePress = null;
+    return true;
+  }
 
   private updateFocus(
     event: Pick<PointerEvent, "clientX" | "clientY" | "altKey">,
