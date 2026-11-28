@@ -10,6 +10,7 @@ export {
   DEFAULT_SPACE_ID,
   useTabs,
   nextActiveInSpace,
+  canReplaceLastTab,
   planCloseTabsToRight,
   planCloseOtherTabs,
   type CloseTabsPlan,
