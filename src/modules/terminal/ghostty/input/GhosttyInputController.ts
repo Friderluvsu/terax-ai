@@ -275,7 +275,9 @@ export class GhosttyInputController {
 
     if (isPasteShortcut(event, this.isMac)) {
       consume(event);
-      void readTerminalClipboard().then((text) => this.paste(text));
+      void readTerminalClipboard().then((text) => {
+        if (text !== null) this.paste(text);
+      });
       return;
     }
     if (isCopyShortcut(event, this.isMac) && this.options.onCopy()) {
