@@ -72,6 +72,26 @@ if [ -z "$__TERAX_HOOKS_LOADED" ]; then
     *) PROMPT_COMMAND="_terax_precmd${PROMPT_COMMAND:+;$PROMPT_COMMAND}" ;;
   esac
 
+  _terax_return() { return "$1"; }
+
+  # ble.sh runs this from its PRECMD list. A PROMPT_COMMAND that still names
+  # _terax_precmd reports on its own, so the prompt is never reported twice.
+  _terax_ble_precmd() {
+    local _terax_ret=$?
+    case "${PROMPT_COMMAND-}" in
+      *_terax_precmd*) ;;
+      *) _terax_return "$_terax_ret"; _terax_precmd ;;
+    esac
+    return "$_terax_ret"
+  }
+
+  # An attached ble.sh restores its own copy of PROMPT_COMMAND before every
+  # prompt, dropping the hook above; its own hook list survives that.
+  if [ -n "${BLE_VERSION-}" ] && declare -F blehook >/dev/null 2>&1; then
+    blehook PRECMD!=_terax_ble_precmd 2>/dev/null \
+      || blehook PRECMD+=_terax_ble_precmd 2>/dev/null
+  fi
+
   # Pre-exec marker via PS0 (bash 4.4+). PS0 is expanded just before a command
   # runs — cleaner than a DEBUG trap, which would clobber user traps and fire
   # on every command including inside PROMPT_COMMAND.
