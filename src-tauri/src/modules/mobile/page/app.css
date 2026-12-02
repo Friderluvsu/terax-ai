@@ -12,6 +12,16 @@
   color-scheme: dark;
 }
 
+html.tg {
+  --bg: var(--tg-theme-bg-color, #101114);
+  --panel: var(--tg-theme-secondary-bg-color, #17181c);
+  --fg: var(--tg-theme-text-color, #e6e6e8);
+  --muted: var(--tg-theme-hint-color, #8b8d96);
+  --accent: var(--tg-theme-button-color, #7aa2f7);
+  --accent-fg: var(--tg-theme-button-text-color, #0b0d12);
+  --line: color-mix(in srgb, var(--fg) 14%, var(--bg));
+}
+
 * { box-sizing: border-box; }
 
 html, body {
@@ -142,7 +152,7 @@ main {
   user-select: text;
   -webkit-user-select: text;
 }
-#screen.wrap { white-space: pre-wrap; word-break: break-all; min-width: 0; }
+#screen.wrap { white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0; line-height: 1.4; }
 
 .empty {
   padding: 48px 24px;
@@ -168,6 +178,24 @@ main {
   padding: 6px 8px calc(env(safe-area-inset-bottom) + 8px);
   position: relative;
 }
+
+.choices {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-bottom: 8px;
+}
+.choices button {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  text-align: left;
+  min-height: 44px;
+  padding: 8px 12px;
+  line-height: 1.3;
+}
+.choices button .n { color: var(--muted); font-family: var(--mono); flex: none; }
+.choices button.selected { border-color: var(--accent); }
 
 .keys {
   display: flex;
@@ -197,7 +225,7 @@ textarea:focus { outline: none; border-color: var(--accent); }
 
 #send {
   background: var(--accent);
-  color: #0b0d12;
+  color: var(--accent-fg, #0b0d12);
   border-color: var(--accent);
   font-weight: 600;
   min-height: 40px;

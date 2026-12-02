@@ -71,6 +71,7 @@ tempfile = "3"
 notify = "8.2.0"
 which = "8.0.4"
 qrcode = { version = "0.14", default-features = false, features = ["svg"] }
+sha2 = { version = "0.10.9", default-features = false }
 
 [dev-dependencies]
 proptest = "1"

@@ -1,6 +1,7 @@
 "use strict";
 
 const TOKEN_KEY = "terax-remote-token";
+const TG_KEY = "terax-remote-tg";
 const PREFS_KEY = "terax-remote-prefs";
 const SCREEN_INTERVAL_MS = 700;
 const LIST_INTERVAL_MS = 3000;
@@ -19,6 +20,7 @@ const els = {
   toast: $("toast"),
   linkDot: $("link-dot"),
   wrapToggle: $("wrap"),
+  choices: $("choices"),
 };
 
 function storageGet(store, key) {
@@ -35,24 +37,80 @@ function storageSet(store, key, value) {
   } catch {}
 }
 
-function takeToken() {
-  const match = /(?:^|[#&])k=([0-9a-f]{64})(?:&|$)/.exec(location.hash);
-  if (match) {
-    storageSet(sessionStorage, TOKEN_KEY, match[1]);
-    history.replaceState(null, "", location.pathname);
-    return match[1];
+function hashParams() {
+  try {
+    return new URLSearchParams(location.hash.slice(1));
+  } catch {
+    return new URLSearchParams();
   }
-  return storageGet(sessionStorage, TOKEN_KEY);
 }
 
-const token = takeToken();
+// Telegram passes launch data in the fragment; no SDK script is loaded so no third-party code runs beside the terminal.
+function telegramPost(eventType, eventData) {
+  const data = eventData === undefined ? "" : JSON.stringify(eventData);
+  try {
+    if (window.TelegramWebviewProxy?.postEvent) {
+      window.TelegramWebviewProxy.postEvent(eventType, data);
+    } else if (window.parent !== window) {
+      window.parent.postMessage(JSON.stringify({ eventType, eventData }), "https://web.telegram.org");
+    }
+  } catch {}
+}
+
+function applyTelegramTheme(raw) {
+  let theme;
+  try {
+    theme = JSON.parse(raw || "{}");
+  } catch {
+    return;
+  }
+  const root = document.documentElement;
+  for (const [key, value] of Object.entries(theme)) {
+    if (typeof value === "string" && /^#[0-9a-f]{3,8}$/i.test(value)) {
+      root.style.setProperty(`--tg-theme-${key.replaceAll("_", "-")}`, value);
+    }
+  }
+  if (typeof theme.bg_color === "string") {
+    const hex = theme.bg_color.replace("#", "");
+    const light = hex.length >= 6 && parseInt(hex.slice(0, 2), 16) + parseInt(hex.slice(2, 4), 16) + parseInt(hex.slice(4, 6), 16) > 382;
+    root.style.colorScheme = light ? "light" : "dark";
+  }
+}
+
+function takeAuth() {
+  const params = hashParams();
+  const key = params.get("k");
+  const initData = params.get("tgWebAppData");
+  if (key && /^[0-9a-f]{64}$/.test(key)) {
+    storageSet(sessionStorage, TOKEN_KEY, key);
+    history.replaceState(null, "", location.pathname);
+    return `Bearer ${key}`;
+  }
+  if (initData) {
+    storageSet(sessionStorage, TG_KEY, initData);
+    storageSet(sessionStorage, `${TG_KEY}-theme`, params.get("tgWebAppThemeParams") || "");
+  }
+  const telegram = storageGet(sessionStorage, TG_KEY);
+  if (telegram) {
+    document.documentElement.classList.add("tg");
+    applyTelegramTheme(storageGet(sessionStorage, `${TG_KEY}-theme`));
+    telegramPost("web_app_ready");
+    telegramPost("web_app_expand");
+    telegramPost("web_app_setup_swipe_behavior", { allow_vertical_swipe: false });
+    return `tma ${telegram}`;
+  }
+  const saved = storageGet(sessionStorage, TOKEN_KEY);
+  return saved ? `Bearer ${saved}` : null;
+}
+
+const authorization = takeAuth();
 function loadPrefs() {
-  const defaults = { fontSize: 0, wrap: false };
+  const defaults = { fontSize: 0, wrap: true };
   try {
     const saved = JSON.parse(storageGet(localStorage, PREFS_KEY) || "{}");
     return {
       fontSize: Number.isFinite(saved.fontSize) ? saved.fontSize : 0,
-      wrap: saved.wrap === true,
+      wrap: saved.wrap !== false,
     };
   } catch {
     return defaults;
@@ -69,12 +127,14 @@ const state = {
   cols: 80,
   stopped: false,
   stickToBottom: true,
+  choicesKey: "",
 };
 
 class ApiError extends Error {
-  constructor(status, message) {
+  constructor(status, message, body) {
     super(message);
     this.status = status;
+    this.body = body;
   }
 }
 
@@ -82,14 +142,14 @@ async function api(method, params) {
   const response = await fetch(`/api/${method}`, {
     method: "POST",
     headers: {
-      Authorization: `Bearer ${token}`,
+      Authorization: authorization,
       "Content-Type": "application/json",
     },
     body: JSON.stringify(params ?? {}),
     cache: "no-store",
   });
   const body = await response.json().catch(() => ({}));
-  if (!response.ok) throw new ApiError(response.status, body.error || response.statusText);
+  if (!response.ok) throw new ApiError(response.status, body.error || response.statusText, body);
   return body;
 }
 
@@ -123,8 +183,16 @@ function stop(message) {
 }
 
 function handleError(error) {
+  if (error instanceof ApiError && error.status === 403 && error.body?.telegramId) {
+    stop(`This Telegram account is not allowed. Enter ${error.body.telegramId} as the Telegram user ID in Terax phone access.`);
+    return;
+  }
   if (error instanceof ApiError && error.status === 401) {
-    stop("This link has expired. Turn phone access on again in Terax and scan the new QR code.");
+    stop(
+      authorization?.startsWith("tma ")
+        ? "Telegram sign-in was rejected. Check the bot token in Terax phone access, then reopen the app from the bot."
+        : "This link has expired. Turn phone access on again in Terax and scan the new QR code.",
+    );
     return;
   }
   setLink(false);
@@ -191,6 +259,7 @@ function selectLeaf(leaf) {
   state.hash = null;
   state.stickToBottom = true;
   els.screen.textContent = "";
+  renderChoices(null);
   renderTabs();
   void refreshScreen();
 }
@@ -223,9 +292,35 @@ async function refreshList() {
   }
 }
 
+function renderChoices(choices) {
+  const options = choices?.options ?? [];
+  const key = options.map((option) => `${option.n}:${option.label}`).join("\n");
+  if (key === state.choicesKey) return;
+  state.choicesKey = key;
+  els.choices.hidden = options.length === 0;
+  els.choices.replaceChildren(
+    ...options.map((option) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = option.n === choices.selected ? "selected" : "";
+      const n = document.createElement("span");
+      n.className = "n";
+      n.textContent = `${option.n}`;
+      const label = document.createElement("span");
+      label.textContent = option.label;
+      button.append(n, label);
+      button.addEventListener("click", () => {
+        renderChoices(null);
+        void send("key", { key: String(option.n) });
+      });
+      return button;
+    }),
+  );
+}
+
 function applyFont() {
   const width = els.wrap.clientWidth - 20;
-  const fitted = Math.max(6, Math.min(14, width / (state.cols * 0.61)));
+  const fitted = prefs.wrap ? 13 : Math.max(6, Math.min(14, width / (state.cols * 0.61)));
   const size = prefs.fontSize > 0 ? prefs.fontSize : fitted;
   els.screen.style.fontSize = `${size.toFixed(2)}px`;
   els.screen.classList.toggle("wrap", prefs.wrap);
@@ -241,11 +336,12 @@ async function refreshScreen() {
   if (state.stopped || state.leaf === null || document.hidden) return;
   const leaf = state.leaf;
   try {
-    const result = await api("screen", { leaf, lines: SCREEN_LINES, since: state.hash });
+    const result = await api("screen", { leaf, lines: SCREEN_LINES, since: state.hash, wrap: prefs.wrap });
     setLink(true);
     if (leaf !== state.leaf || result.unchanged) return;
     if (result.starting) {
       state.hash = null;
+      renderChoices(null);
       showEmpty("Starting terminal");
       return;
     }
@@ -257,6 +353,7 @@ async function refreshScreen() {
     els.empty.hidden = true;
     els.screen.hidden = false;
     els.screen.textContent = result.text;
+    renderChoices(result.choices);
     if (state.stickToBottom) els.wrap.scrollTop = els.wrap.scrollHeight;
   } catch (error) {
     handleError(error);
@@ -320,6 +417,7 @@ $("font-up").addEventListener("click", () => {
 });
 els.wrapToggle.addEventListener("click", () => {
   prefs.wrap = !prefs.wrap;
+  state.hash = null;
   savePrefs();
 });
 
@@ -349,7 +447,7 @@ function loop(fn, interval) {
   void tick();
 }
 
-if (!token) {
+if (!authorization) {
   stop("Open this page from the QR code or link shown in Terax.");
 } else {
   applyFont();

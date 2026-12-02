@@ -2,6 +2,14 @@ import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useMemo, useState } from "react";
+import { MobileAccessSettings } from "./MobileAccessSettings";
+import {
+  loadConfig,
+  type MobileConfig,
+  relayErrors,
+  saveConfig,
+  startOptions,
+} from "./lib/config";
 import { type MobileStatus, phoneConnected } from "./lib/status";
 
 const INSTALL_COMMAND = "brew install cloudflared";
@@ -31,6 +39,12 @@ export default function MobileAccessPanel({ status, onStatus }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const [copied, copy] = useCopy();
+  const [config, setConfig] = useState<MobileConfig>(loadConfig);
+
+  const updateConfig = (next: MobileConfig) => {
+    setConfig(next);
+    saveConfig(next);
+  };
 
   useEffect(() => {
     if (!status.running) return;
@@ -56,7 +70,16 @@ export default function MobileAccessPanel({ status, onStatus }: Props) {
       if (command === "mobile_stop") {
         await invoke(command);
       } else {
-        onStatus(await invoke<MobileStatus>(command));
+        const invalid = config.mode === "relay" ? relayErrors(config) : null;
+        if (invalid) {
+          setError(invalid);
+          return;
+        }
+        onStatus(
+          await invoke<MobileStatus>(command, {
+            options: startOptions(config),
+          }),
+        );
       }
     } catch (e) {
       setError(String(e));
@@ -84,7 +107,9 @@ export default function MobileAccessPanel({ status, onStatus }: Props) {
               : connected
                 ? "Phone connected"
                 : tunnel.state === "ready"
-                  ? "Scan the code with your phone camera"
+                  ? status.telegram === "ready"
+                    ? "Open the bot in Telegram or scan the code"
+                    : "Scan the code with your phone camera"
                   : "Preparing secure link"}
           </span>
         </div>
@@ -102,10 +127,13 @@ export default function MobileAccessPanel({ status, onStatus }: Props) {
 
       {!status.running && (
         <>
+          <MobileAccessSettings config={config} onChange={updateConfig} />
           <p className="text-muted-foreground text-xs leading-relaxed">
-            Creates a private link through a Cloudflare tunnel that works from
-            any network. Anyone with the link can type into your terminals, so
-            share it only with your own devices. Private tabs stay hidden.
+            {config.mode === "relay"
+              ? "Forwards your domain to Terax over an SSH tunnel. The Telegram Mini App signs in only your Telegram account; the QR link works in any browser."
+              : "Creates a private link through a Cloudflare tunnel that works from any network."}{" "}
+            Anyone with the link can type into your terminals, so share it only
+            with your own devices. Private tabs stay hidden.
           </p>
           <Button disabled={busy} onClick={() => void run("mobile_start")}>
             {busy ? <Spinner /> : null}
@@ -116,7 +144,10 @@ export default function MobileAccessPanel({ status, onStatus }: Props) {
 
       {status.running && tunnel.state === "starting" && (
         <div className="flex h-40 items-center justify-center gap-2 text-muted-foreground text-xs">
-          <Spinner /> Creating tunnel
+          <Spinner />{" "}
+          {tunnel.kind === "relay"
+            ? "Connecting to your server"
+            : "Creating tunnel"}
         </div>
       )}
 
@@ -152,6 +183,11 @@ export default function MobileAccessPanel({ status, onStatus }: Props) {
           <p className="truncate text-muted-foreground text-xs">
             {tunnel.publicUrl}
           </p>
+          {status.telegram === "no-token" && (
+            <p className="text-muted-foreground text-xs">
+              Telegram sign-in is off until a bot token is saved.
+            </p>
+          )}
         </>
       )}
 

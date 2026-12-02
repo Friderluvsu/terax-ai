@@ -20,10 +20,14 @@ impl Request {
             .map(|(_, value)| value.as_str())
     }
 
+    pub fn authorization(&self) -> Option<(&str, &str)> {
+        let (scheme, value) = self.header("authorization")?.split_once(' ')?;
+        Some((scheme, value.trim()))
+    }
+
     pub fn bearer_token(&self) -> Option<&str> {
-        let value = self.header("authorization")?;
-        let (scheme, token) = value.split_once(' ')?;
-        scheme.eq_ignore_ascii_case("bearer").then(|| token.trim())
+        let (scheme, token) = self.authorization()?;
+        scheme.eq_ignore_ascii_case("bearer").then_some(token)
     }
 }
 
@@ -170,6 +174,7 @@ pub fn reason(status: u16) -> &'static str {
         204 => "No Content",
         400 => "Bad Request",
         401 => "Unauthorized",
+        403 => "Forbidden",
         404 => "Not Found",
         405 => "Method Not Allowed",
         413 => "Payload Too Large",
@@ -184,7 +189,7 @@ pub fn reason(status: u16) -> &'static str {
 }
 
 const CSP: &str = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; \
-img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors https://web.telegram.org";
 
 pub fn write_response(
     writer: &mut impl Write,
@@ -199,7 +204,6 @@ Content-Length: {}\r\n\
 Cache-Control: no-store\r\n\
 Content-Security-Policy: {CSP}\r\n\
 X-Content-Type-Options: nosniff\r\n\
-X-Frame-Options: DENY\r\n\
 Referrer-Policy: no-referrer\r\n\
 Connection: close\r\n\r\n",
         reason(status),
@@ -297,5 +301,32 @@ mod tests {
         let request =
             parse(b"GET / HTTP/1.1\r\nAuthorization: Basic abc\r\n\r\n").expect("request");
         assert_eq!(request.bearer_token(), None);
+        assert_eq!(request.authorization(), Some(("Basic", "abc")));
+        let request = parse(b"GET / HTTP/1.1\r\nAuthorization: Bearer\r\n\r\n").expect("request");
+        assert_eq!(request.authorization(), None);
+    }
+
+    #[test]
+    fn telegram_init_data_fits_in_the_head() {
+        let init_data = "a".repeat(4 * 1024);
+        let raw = format!(
+            "POST /api/list HTTP/1.1\r\nHost: term.svvs.dev\r\nUser-Agent: {}\r\nAuthorization: tma {init_data}\r\nContent-Length: 0\r\n\r\n",
+            "u".repeat(512)
+        );
+        let request = parse(raw.as_bytes()).expect("request");
+        assert_eq!(request.authorization(), Some(("tma", init_data.as_str())));
+        assert_eq!(request.bearer_token(), None);
+    }
+
+    #[test]
+    fn responses_allow_framing_only_by_telegram_web() {
+        let mut out = Vec::new();
+        write_response(&mut out, 403, "application/json", b"{}").expect("write");
+        let head = String::from_utf8(out).expect("utf8");
+        assert!(head.starts_with("HTTP/1.1 403 Forbidden\r\n"));
+        assert!(head.contains("frame-ancestors https://web.telegram.org\r\n"));
+        assert!(!head.contains("frame-ancestors 'none'"));
+        assert!(!head.to_ascii_lowercase().contains("x-frame-options"));
+        assert!(head.contains("script-src 'self';"));
     }
 }

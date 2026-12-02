@@ -5058,6 +5058,7 @@ dependencies = [
  "russh-sftp",
  "serde",
  "serde_json",
+ "sha2",
  "shared_child",
  "tauri",
  "tauri-build",
