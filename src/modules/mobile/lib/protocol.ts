@@ -34,6 +34,15 @@ const KEYS: Record<string, string> = {
   backspace: "\x7f",
   "ctrl-c": "\x03",
   "ctrl-d": "\x04",
+  "1": "1",
+  "2": "2",
+  "3": "3",
+  "4": "4",
+  "5": "5",
+  "6": "6",
+  "7": "7",
+  "8": "8",
+  "9": "9",
 };
 
 /** Private tabs never leave the machine, matching the AI context rule. */
@@ -96,13 +105,14 @@ export function requireTerminal(
 export function parseScreen(params: unknown): {
   lines: number;
   since: string | null;
+  wrap: boolean;
 } {
   const value = record(params);
   const lines = Number.isSafeInteger(value.lines)
     ? Math.min(Math.max(value.lines as number, 1), MAX_SCREEN_LINES)
     : 200;
   const since = typeof value.since === "string" ? value.since : null;
-  return { lines, since };
+  return { lines, since, wrap: value.wrap === true };
 }
 
 export function parseSend(params: unknown): { text: string; enter: boolean } {

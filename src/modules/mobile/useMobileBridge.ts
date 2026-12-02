@@ -20,6 +20,10 @@ import {
   requireTerminal,
   screenHash,
 } from "./lib/protocol";
+import { detectChoices, reflowForPhone } from "./lib/phoneView";
+
+// Agent TUIs treat a burst of input as a paste, so an Enter in the same write lands as a newline instead of submitting.
+const SUBMIT_DELAY_MS = 120;
 
 type MobileRequest = { id: number; method: string; params: unknown };
 
@@ -34,11 +38,14 @@ function sendText(leaf: number, text: string, enter: boolean): boolean {
     submitToLeaf(leaf, text);
     return true;
   }
-  if (text.includes("\n")) {
-    if (!pasteIntoSession(leaf, text)) return false;
-    return enter ? writeToSession(leaf, "\r") : true;
+  if (text === "") return enter ? writeToSession(leaf, "\r") : true;
+  const written = text.includes("\n")
+    ? pasteIntoSession(leaf, text)
+    : writeToSession(leaf, text);
+  if (written && enter) {
+    setTimeout(() => writeToSession(leaf, "\r"), SUBMIT_DELAY_MS);
   }
-  return writeToSession(leaf, enter ? `${text}\r` : text);
+  return written;
 }
 
 function handle(request: MobileRequest, options: Options): unknown {
@@ -54,13 +61,15 @@ function handle(request: MobileRequest, options: Options): unknown {
       return { terminals };
     case "screen": {
       const terminal = requireTerminal(request.params, terminals);
-      const { lines, since } = parseScreen(request.params);
+      const { lines, since, wrap } = parseScreen(request.params);
       if (terminal.cold) options.warmTab(terminal.tab);
       const screen = terminal.cold ? null : leafScreen(terminal.leaf, lines);
       if (!screen) return { starting: true };
-      const hash = screenHash(screen.text, screen.cols);
+      const text = wrap ? reflowForPhone(screen.text) : screen.text;
+      const hash = screenHash(text, screen.cols);
       if (hash === since) return { unchanged: true, hash };
-      return { text: screen.text, cols: screen.cols, hash };
+      const choices = detectChoices(screen.text);
+      return { text, cols: screen.cols, hash, choices };
     }
     case "send": {
       const { leaf } = requireTerminal(request.params, terminals);

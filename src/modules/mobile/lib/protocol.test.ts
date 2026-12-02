@@ -89,6 +89,8 @@ describe("request parsing", () => {
     expect(parseScreen({ lines: 0 }).lines).toBe(1);
     expect(parseScreen({}).lines).toBe(200);
     expect(parseScreen({ since: 3 }).since).toBeNull();
+    expect(parseScreen({ wrap: true }).wrap).toBe(true);
+    expect(parseScreen({ wrap: "yes" }).wrap).toBe(false);
   });
 
   it("validates send payloads", () => {
@@ -104,6 +106,8 @@ describe("request parsing", () => {
   it("maps only allowlisted keys", () => {
     expect(keySequence({ key: "enter" })).toBe("\r");
     expect(keySequence({ key: "ctrl-c" })).toBe("\x03");
+    expect(keySequence({ key: "3" })).toBe("3");
+    expect(() => keySequence({ key: "0" })).toThrow();
     expect(() => keySequence({ key: "toString" })).toThrow();
     expect(() => keySequence({ key: "__proto__" })).toThrow();
     expect(() => keySequence({ key: "f13" })).toThrow();
