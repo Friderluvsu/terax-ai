@@ -1,7 +1,9 @@
-import { syntaxTree } from "@codemirror/language";
+import { highlightingFor, syntaxTree } from "@codemirror/language";
 import { EditorState } from "@codemirror/state";
+import { highlightTree } from "@lezer/highlight";
 import { describe, expect, it } from "vitest";
 import { resolveDisplayName, resolveLanguage } from "./languageResolver";
+import { EDITOR_THEME_EXT } from "./themes";
 
 describe("resolveDisplayName", () => {
   it.each(["/project/script.luau", "C:\\project\\SCRIPT.LUAU"])(
