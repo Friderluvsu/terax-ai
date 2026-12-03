@@ -5,7 +5,9 @@ const TG_KEY = "terax-remote-tg";
 const PREFS_KEY = "terax-remote-prefs";
 const SCREEN_INTERVAL_MS = 700;
 const LIST_INTERVAL_MS = 3000;
-const SCREEN_LINES = 400;
+const SCREEN_LINES = 800;
+const HISTORY_LINES = 5000;
+const CONFIRM_MS = 3000;
 
 const $ = (id) => document.getElementById(id);
 const els = {
@@ -21,6 +23,11 @@ const els = {
   linkDot: $("link-dot"),
   wrapToggle: $("wrap"),
   choices: $("choices"),
+  menu: $("menu"),
+  menuBtn: $("menu-btn"),
+  newSheet: $("new-sheet"),
+  newBtn: $("new-btn"),
+  closeTerm: $("close-term"),
 };
 
 function storageGet(store, key) {
@@ -77,6 +84,14 @@ function applyTelegramTheme(raw) {
   }
 }
 
+function requestedLeaf() {
+  const raw = new URLSearchParams(location.search).get("leaf") ?? hashParams().get("leaf");
+  const leaf = Number(raw);
+  return raw !== null && Number.isSafeInteger(leaf) ? leaf : null;
+}
+
+const initialLeaf = requestedLeaf();
+
 function takeAuth() {
   const params = hashParams();
   const key = params.get("k");
@@ -121,7 +136,11 @@ const prefs = loadPrefs();
 
 const state = {
   terminals: [],
+  spaces: [],
+  agents: [],
   leaf: null,
+  live: true,
+  history: false,
   spaceId: null,
   hash: null,
   cols: 80,
@@ -251,13 +270,20 @@ function renderTabs() {
   els.tabs.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
 }
 
+function goLive() {
+  state.live = true;
+  state.history = false;
+  state.stickToBottom = true;
+  state.hash = null;
+  els.toBottom.hidden = true;
+}
+
 function selectLeaf(leaf) {
   if (state.leaf === leaf) return;
   const terminal = state.terminals.find((item) => item.leaf === leaf);
   state.leaf = leaf;
   state.spaceId = terminal ? terminal.spaceId : state.spaceId;
-  state.hash = null;
-  state.stickToBottom = true;
+  goLive();
   els.screen.textContent = "";
   renderChoices(null);
   renderTabs();
@@ -276,6 +302,12 @@ async function refreshList() {
     const result = await api("list");
     setLink(true);
     state.terminals = result.terminals || [];
+    state.spaces = result.spaces || [];
+    state.agents = result.agents || [];
+    if (state.leaf === null && initialLeaf !== null && !state.usedInitial) {
+      state.usedInitial = true;
+      if (state.terminals.some((terminal) => terminal.leaf === initialLeaf)) state.leaf = initialLeaf;
+    }
     const current = state.terminals.find((terminal) => terminal.leaf === state.leaf);
     if (current) {
       state.spaceId = current.spaceId;
@@ -332,13 +364,29 @@ function nearBottom() {
   return el.scrollHeight - el.scrollTop - el.clientHeight < 48;
 }
 
+// Reading back through history freezes the view; live updates would shift the text under the finger.
+async function loadHistory() {
+  if (state.history || state.leaf === null) return;
+  state.history = true;
+  const leaf = state.leaf;
+  try {
+    const result = await api("screen", { leaf, lines: HISTORY_LINES, since: null, wrap: prefs.wrap });
+    if (leaf !== state.leaf || state.live || !result.text) return;
+    const fromBottom = els.wrap.scrollHeight - els.wrap.scrollTop;
+    els.screen.textContent = result.text;
+    els.wrap.scrollTop = els.wrap.scrollHeight - fromBottom;
+  } catch (error) {
+    handleError(error);
+  }
+}
+
 async function refreshScreen() {
-  if (state.stopped || state.leaf === null || document.hidden) return;
+  if (state.stopped || state.leaf === null || document.hidden || !state.live) return;
   const leaf = state.leaf;
   try {
     const result = await api("screen", { leaf, lines: SCREEN_LINES, since: state.hash, wrap: prefs.wrap });
     setLink(true);
-    if (leaf !== state.leaf || result.unchanged) return;
+    if (leaf !== state.leaf || result.unchanged || !state.live) return;
     if (result.starting) {
       state.hash = null;
       renderChoices(null);
@@ -364,7 +412,10 @@ async function send(method, params) {
   if (state.leaf === null) return false;
   try {
     await api(method, { leaf: state.leaf, ...params });
-    state.stickToBottom = true;
+    if (!state.live) {
+      goLive();
+      els.wrap.scrollTop = els.wrap.scrollHeight;
+    }
     setTimeout(refreshScreen, 120);
     return true;
   } catch (error) {
@@ -422,12 +473,115 @@ els.wrapToggle.addEventListener("click", () => {
 });
 
 els.wrap.addEventListener("scroll", () => {
-  state.stickToBottom = nearBottom();
-  els.toBottom.hidden = state.stickToBottom;
+  if (nearBottom()) {
+    if (!state.live) {
+      goLive();
+      void refreshScreen();
+    }
+    return;
+  }
+  state.live = false;
+  state.stickToBottom = false;
+  els.toBottom.hidden = false;
+  if (els.wrap.scrollTop < els.wrap.clientHeight) void loadHistory();
 });
 els.toBottom.addEventListener("click", () => {
-  state.stickToBottom = true;
+  goLive();
   els.wrap.scrollTop = els.wrap.scrollHeight;
+  void refreshScreen();
+});
+
+function setOpen(sheet, button, open) {
+  sheet.hidden = !open;
+  button.setAttribute("aria-expanded", String(open));
+}
+
+function closeSheets() {
+  setOpen(els.menu, els.menuBtn, false);
+  setOpen(els.newSheet, els.newBtn, false);
+  disarmClose();
+}
+
+function currentSpaceId() {
+  return state.spaceId ?? state.spaces[0]?.id ?? null;
+}
+
+async function createTerminal(agent) {
+  closeSheets();
+  const spaceId = currentSpaceId();
+  if (spaceId === null) return;
+  try {
+    const { tab } = await api("new", { spaceId, agent, from: state.leaf });
+    for (let attempt = 0; attempt < 10; attempt++) {
+      await refreshList();
+      const created = state.terminals.find((terminal) => terminal.tab === tab);
+      if (created) {
+        selectLeaf(created.leaf);
+        return;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 200));
+    }
+  } catch (error) {
+    handleError(error);
+    toast(error.message || "Could not open a terminal", true);
+  }
+}
+
+function renderNewSheet() {
+  const options = [{ id: null, label: "Shell" }, ...state.agents];
+  els.newSheet.replaceChildren(
+    ...options.map((option) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.setAttribute("role", "menuitem");
+      button.textContent = option.id === null ? "Shell" : option.label;
+      button.addEventListener("click", () => void createTerminal(option.id));
+      return button;
+    }),
+  );
+}
+
+els.newBtn.addEventListener("click", () => {
+  const open = els.newSheet.hidden;
+  closeSheets();
+  if (open) renderNewSheet();
+  setOpen(els.newSheet, els.newBtn, open);
+});
+els.menuBtn.addEventListener("click", () => {
+  const open = els.menu.hidden;
+  closeSheets();
+  setOpen(els.menu, els.menuBtn, open);
+});
+els.wrap.addEventListener("pointerdown", closeSheets);
+
+let closeTimer = 0;
+function disarmClose() {
+  clearTimeout(closeTimer);
+  els.closeTerm.classList.remove("armed");
+  els.closeTerm.textContent = "Close terminal";
+}
+
+els.closeTerm.addEventListener("click", async () => {
+  if (state.leaf === null) return;
+  if (!els.closeTerm.classList.contains("armed")) {
+    els.closeTerm.classList.add("armed");
+    els.closeTerm.textContent = "Tap again to close";
+    clearTimeout(closeTimer);
+    closeTimer = setTimeout(disarmClose, CONFIRM_MS);
+    return;
+  }
+  const leaf = state.leaf;
+  closeSheets();
+  try {
+    await api("close", { leaf });
+    state.leaf = null;
+    els.screen.textContent = "";
+    renderChoices(null);
+    await refreshList();
+  } catch (error) {
+    handleError(error);
+    toast(error.message || "Could not close", true);
+  }
 });
 
 window.addEventListener("resize", applyFont);

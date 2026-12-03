@@ -5,6 +5,8 @@ import {
   keySequence,
   MAX_SCREEN_LINES,
   MAX_SEND_CHARS,
+  MobileRequestError,
+  parseNew,
   parseScreen,
   parseSend,
   requireTerminal,
@@ -119,5 +121,33 @@ describe("screenHash", () => {
     expect(screenHash("abc", 80)).toBe(screenHash("abc", 80));
     expect(screenHash("abc", 80)).not.toBe(screenHash("abd", 80));
     expect(screenHash("abc", 80)).not.toBe(screenHash("abc", 100));
+  });
+});
+
+describe("parseNew", () => {
+  const spaces = ["a", "b"];
+  const agents = ["claude"];
+
+  it("accepts a known space and configured agent", () => {
+    expect(parseNew({ spaceId: "b" }, spaces, agents)).toEqual({
+      spaceId: "b",
+      agent: null,
+      from: null,
+    });
+    expect(
+      parseNew({ spaceId: "a", agent: "claude", from: 7 }, spaces, agents),
+    ).toEqual({ spaceId: "a", agent: "claude", from: 7 });
+  });
+
+  it("rejects unknown spaces and agents", () => {
+    expect(() => parseNew({ spaceId: "z" }, spaces, agents)).toThrow(
+      MobileRequestError,
+    );
+    expect(() =>
+      parseNew({ spaceId: "a", agent: "codex" }, spaces, agents),
+    ).toThrow(MobileRequestError);
+    expect(() =>
+      parseNew({ spaceId: "a", agent: ["claude"] }, spaces, agents),
+    ).toThrow(MobileRequestError);
   });
 });

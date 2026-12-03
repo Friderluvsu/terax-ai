@@ -6,6 +6,7 @@ export type MobileConfig = {
   relayPort: number;
   publicUrl: string;
   telegramOwnerId: string;
+  telegramAlerts: boolean;
 };
 
 export type MobileStartOptions = {
@@ -19,6 +20,7 @@ export const DEFAULT_MOBILE_CONFIG: MobileConfig = {
   relayPort: 8770,
   publicUrl: "",
   telegramOwnerId: "",
+  telegramAlerts: true,
 };
 
 const STORAGE_KEY = "terax:mobile-config";
@@ -75,6 +77,7 @@ export function parseConfig(raw: string | null): MobileConfig {
         typeof value.telegramOwnerId === "string"
           ? value.telegramOwnerId.trim()
           : "",
+      telegramAlerts: value.telegramAlerts !== false,
     };
   } catch {
     return DEFAULT_MOBILE_CONFIG;
@@ -93,4 +96,26 @@ export function saveConfig(config: MobileConfig): void {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(config));
   } catch {}
+}
+
+/** Where agent alerts go, or null when Telegram alerts are not set up. */
+export function telegramAlertTarget(
+  config: MobileConfig,
+): { ownerId: number; publicUrl: string } | null {
+  if (config.mode !== "relay" || !config.telegramAlerts) return null;
+  if (!OWNER_ID.test(config.telegramOwnerId) || relayErrors(config)) {
+    return null;
+  }
+  return {
+    ownerId: Number(config.telegramOwnerId),
+    publicUrl: config.publicUrl.replace(/\/$/, ""),
+  };
+}
+
+/** One line naming where phone access will be reachable. */
+export function describeTarget(config: MobileConfig): string {
+  if (config.mode !== "relay") return "Private Cloudflare link";
+  if (relayErrors(config)) return "Own domain, not set up yet";
+  const host = config.publicUrl.replace(/^https:\/\//, "").replace(/\/$/, "");
+  return config.telegramOwnerId ? `${host} · Telegram` : host;
 }

@@ -1,5 +1,6 @@
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
 import type { MobileConfig } from "./lib/config";
@@ -105,6 +106,15 @@ export function MobileAccessSettings({ config, onChange }: Props) {
               onChange={(e) => set({ telegramOwnerId: e.target.value.trim() })}
             />
           </Field>
+          {/* biome-ignore lint/a11y/noLabelWithoutControl: the switch is the child */}
+          <label className="flex items-center justify-between gap-2 text-foreground text-xs">
+            Agent alerts in Telegram
+            <Switch
+              size="sm"
+              checked={config.telegramAlerts}
+              onCheckedChange={(telegramAlerts) => set({ telegramAlerts })}
+            />
+          </label>
           <Field label="Telegram bot token">
             {hasToken ? (
               <div className="flex items-center justify-between gap-2 text-foreground">

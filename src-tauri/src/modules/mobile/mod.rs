@@ -31,7 +31,7 @@ use crate::modules::secrets::{self, SecretsState};
 
 const REQUEST_EVENT: &str = "terax:mobile-request";
 const STATUS_EVENT: &str = "terax:mobile-status";
-const METHODS: &[&str] = &["list", "screen", "send", "key"];
+const METHODS: &[&str] = &["list", "screen", "send", "key", "new", "close"];
 const FRONTEND_TIMEOUT: Duration = Duration::from_secs(5);
 const IO_TIMEOUT: Duration = Duration::from_secs(10);
 const AUTH_FAILURE_DELAY: Duration = Duration::from_millis(300);

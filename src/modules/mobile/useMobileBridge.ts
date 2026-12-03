@@ -1,20 +1,31 @@
-import { displayAgent, useAgentStore } from "@/modules/agents";
+import {
+  AGENT_LAUNCHERS,
+  type AgentLauncherId,
+  displayAgent,
+  findAgentLauncher,
+  useAgentStore,
+  validateAgentLaunchCommand,
+} from "@/modules/agents";
+import { usePreferencesStore } from "@/modules/settings/preferences";
 import { useSpaces } from "@/modules/spaces";
 import type { Tab } from "@/modules/tabs/lib/useTabs";
 import {
   getLeafBlockMode,
+  leafCwd,
   leafScreen,
   pasteIntoSession,
   submitToLeaf,
+  whenSessionReady,
   writeToSession,
 } from "@/modules/terminal/lib/terminalSessionApi";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { type RefObject, useEffect } from "react";
+import { type RefObject, useEffect, useRef } from "react";
 import {
   describeTerminals,
   keySequence,
   MobileRequestError,
+  parseNew,
   parseScreen,
   parseSend,
   requireTerminal,
@@ -31,7 +42,59 @@ type Options = {
   tabsRef: RefObject<Tab[]>;
   activeTabIdRef: RefObject<number>;
   warmTab: (tabId: number) => void;
+  newTabInSpace: (spaceId: string, cwd?: string) => number;
+  newAgentGroupTab: (
+    cwd: string | undefined,
+    title: string,
+    instances: 1,
+    options: { spaceId?: string; activate?: boolean },
+  ) => { tabId: number; leafIds: number[] };
+  closePaneByLeaf: (leafId: number) => void;
 };
+
+function launchableAgents(): {
+  id: AgentLauncherId;
+  label: string;
+  command: string;
+}[] {
+  const stored = usePreferencesStore.getState().agentLaunchCommands;
+  return AGENT_LAUNCHERS.flatMap(({ id, label }) => {
+    const command = validateAgentLaunchCommand(stored[id]);
+    return command.ok ? [{ id, label, command: command.command }] : [];
+  });
+}
+
+function openTerminal(params: unknown, options: Options): { tab: number } {
+  const spaces = useSpaces.getState().spaces;
+  const agents = launchableAgents();
+  const request = parseNew(
+    params,
+    spaces.map((space) => space.id),
+    agents.map((agent) => agent.id),
+  );
+  const cwd =
+    (request.from !== null ? leafCwd(request.from) : null) ??
+    spaces.find((space) => space.id === request.spaceId)?.root ??
+    undefined;
+  const agent = agents.find((item) => item.id === request.agent);
+  if (!agent) {
+    const tab = options.newTabInSpace(request.spaceId, cwd);
+    options.warmTab(tab);
+    return { tab };
+  }
+  const { tabId, leafIds } = options.newAgentGroupTab(cwd, agent.label, 1, {
+    spaceId: request.spaceId,
+    activate: false,
+  });
+  const leaf = leafIds[0];
+  const hooksReady = findAgentLauncher(agent.id).supportsHooks
+    ? invoke("agent_enable_hooks", { agent: agent.id }).catch(() => {})
+    : Promise.resolve();
+  void Promise.all([whenSessionReady(leaf), hooksReady]).then(() =>
+    writeToSession(leaf, `${agent.command}\r`),
+  );
+  return { tab: tabId };
+}
 
 function sendText(leaf: number, text: string, enter: boolean): boolean {
   if (enter && getLeafBlockMode(leaf) === "prompt") {
@@ -58,7 +121,20 @@ function handle(request: MobileRequest, options: Options): unknown {
   );
   switch (request.method) {
     case "list":
-      return { terminals };
+      return {
+        terminals,
+        spaces: useSpaces
+          .getState()
+          .spaces.map((space) => ({ id: space.id, name: space.name })),
+        agents: launchableAgents().map(({ id, label }) => ({ id, label })),
+      };
+    case "new":
+      return openTerminal(request.params, options);
+    case "close": {
+      const { leaf } = requireTerminal(request.params, terminals);
+      options.closePaneByLeaf(leaf);
+      return { ok: true };
+    }
     case "screen": {
       const terminal = requireTerminal(request.params, terminals);
       const { lines, since, wrap } = parseScreen(request.params);
@@ -91,11 +167,9 @@ function handle(request: MobileRequest, options: Options): unknown {
   }
 }
 
-export function useMobileBridge({
-  tabsRef,
-  activeTabIdRef,
-  warmTab,
-}: Options): void {
+export function useMobileBridge(options: Options): void {
+  const optionsRef = useRef(options);
+  optionsRef.current = options;
   useEffect(() => {
     let disposed = false;
     let unlisten: (() => void) | undefined;
@@ -104,7 +178,7 @@ export function useMobileBridge({
       try {
         reply = {
           ok: true,
-          result: handle(payload, { tabsRef, activeTabIdRef, warmTab }),
+          result: handle(payload, optionsRef.current),
         };
       } catch (error) {
         reply = {
@@ -127,5 +201,5 @@ export function useMobileBridge({
       disposed = true;
       unlisten?.();
     };
-  }, [tabsRef, activeTabIdRef, warmTab]);
+  }, []);
 }

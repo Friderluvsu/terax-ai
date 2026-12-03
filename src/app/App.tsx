@@ -1611,7 +1611,14 @@ export default function App() {
     onTaskSend: orchestraTabs.sendTask,
     onTaskScreen: orchestraTabs.screenTask,
   });
-  useMobileBridge({ tabsRef, activeTabIdRef: activeIdRef, warmTab });
+  useMobileBridge({
+    tabsRef,
+    activeTabIdRef: activeIdRef,
+    warmTab,
+    newTabInSpace,
+    newAgentGroupTab,
+    closePaneByLeaf,
+  });
 
   useEffect(() => {
     setLspNavigator({ openFile: openContentHit });

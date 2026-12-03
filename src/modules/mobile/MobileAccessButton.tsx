@@ -14,6 +14,7 @@ import {
   MOBILE_STATUS_EVENT,
   type MobileStatus,
 } from "./lib/status";
+import { setPhoneAccessRunning } from "./lib/telegramAlerts";
 
 const MobileAccessPanel = lazy(() => import("./MobileAccessPanel"));
 
@@ -35,6 +36,8 @@ export function MobileAccessButton() {
       unlisten?.();
     };
   }, []);
+
+  useEffect(() => setPhoneAccessRunning(status.running), [status.running]);
 
   const live = status.running && status.tunnel.state === "ready";
 

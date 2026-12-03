@@ -1,3 +1,4 @@
+import { sendTelegramAlert } from "@/modules/mobile/lib/telegramAlerts";
 import { usePreferencesStore } from "@/modules/settings/preferences";
 import { showAgentToast } from "../components/AgentToast";
 import { useAgentStore } from "../store/agentStore";
@@ -53,6 +54,7 @@ export function routeAgentNotification({
     .pushNotification({ source, agent, kind, tabId, leafId });
 
   if (delivery === "native") {
+    sendTelegramAlert(body ? `${title}\n${body}` : title, leafId);
     void osNotify(title, body ?? agent).then((result) => {
       if (
         result === "requested" &&

@@ -1,9 +1,11 @@
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
+import { cn } from "@/lib/utils";
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useMemo, useState } from "react";
 import { MobileAccessSettings } from "./MobileAccessSettings";
 import {
+  describeTarget,
   loadConfig,
   type MobileConfig,
   relayErrors,
@@ -40,6 +42,9 @@ export default function MobileAccessPanel({ status, onStatus }: Props) {
   const [now, setNow] = useState(() => Date.now());
   const [copied, copy] = useCopy();
   const [config, setConfig] = useState<MobileConfig>(loadConfig);
+  const [editing, setEditing] = useState(
+    () => config.mode === "relay" && relayErrors(config) !== null,
+  );
 
   const updateConfig = (next: MobileConfig) => {
     setConfig(next);
@@ -73,8 +78,10 @@ export default function MobileAccessPanel({ status, onStatus }: Props) {
         const invalid = config.mode === "relay" ? relayErrors(config) : null;
         if (invalid) {
           setError(invalid);
+          setEditing(true);
           return;
         }
+        setEditing(false);
         onStatus(
           await invoke<MobileStatus>(command, {
             options: startOptions(config),
@@ -95,77 +102,101 @@ export default function MobileAccessPanel({ status, onStatus }: Props) {
 
   const { tunnel } = status;
   const connected = phoneConnected(status, now);
+  const ready = status.running && tunnel.state === "ready";
+  const subtitle = !status.running
+    ? describeTarget(config)
+    : connected
+      ? "Phone connected"
+      : ready
+        ? status.telegram === "ready"
+          ? "Open the bot in Telegram or scan"
+          : "Scan with your phone camera"
+        : tunnel.state === "starting"
+          ? tunnel.kind === "relay"
+            ? "Connecting to your server"
+            : "Creating tunnel"
+          : "Link unavailable";
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex items-start justify-between gap-2">
-        <div className="flex flex-col gap-0.5">
-          <span className="font-medium text-foreground">Phone access</span>
-          <span className="text-muted-foreground text-xs">
-            {!status.running
-              ? "Watch and control terminals from your phone"
-              : connected
-                ? "Phone connected"
-                : tunnel.state === "ready"
-                  ? status.telegram === "ready"
-                    ? "Open the bot in Telegram or scan the code"
-                    : "Scan the code with your phone camera"
-                  : "Preparing secure link"}
+      <div className="flex items-center gap-2.5">
+        <span
+          className={cn(
+            "size-2 shrink-0 rounded-full",
+            !status.running
+              ? "bg-muted-foreground/40"
+              : ready
+                ? "bg-emerald-500"
+                : tunnel.state === "starting"
+                  ? "bg-amber-500"
+                  : "bg-destructive",
+          )}
+        />
+        <div className="flex min-w-0 flex-1 flex-col">
+          <span className="font-medium text-foreground text-sm">
+            Phone access
+          </span>
+          <span className="truncate text-muted-foreground text-xs">
+            {subtitle}
           </span>
         </div>
-        {status.running && (
+        {status.running ? (
           <Button
             size="sm"
-            variant="outline"
+            variant="ghost"
             disabled={busy}
             onClick={() => void run("mobile_stop")}
           >
             Turn off
+          </Button>
+        ) : (
+          <Button
+            size="sm"
+            variant="ghost"
+            aria-expanded={editing}
+            onClick={() => setEditing((value) => !value)}
+          >
+            {editing ? "Done" : "Settings"}
           </Button>
         )}
       </div>
 
       {!status.running && (
         <>
-          <MobileAccessSettings config={config} onChange={updateConfig} />
-          <p className="text-muted-foreground text-xs leading-relaxed">
-            {config.mode === "relay"
-              ? "Forwards your domain to Terax over an SSH tunnel. The Telegram Mini App signs in only your Telegram account; the QR link works in any browser."
-              : "Creates a private link through a Cloudflare tunnel that works from any network."}{" "}
-            Anyone with the link can type into your terminals, so share it only
-            with your own devices. Private tabs stay hidden.
-          </p>
+          {editing && (
+            <MobileAccessSettings config={config} onChange={updateConfig} />
+          )}
           <Button disabled={busy} onClick={() => void run("mobile_start")}>
             {busy ? <Spinner /> : null}
             Turn on
           </Button>
+          <p className="text-muted-foreground text-xs">
+            Anyone with the link can type into your terminals. Private tabs stay
+            hidden.
+          </p>
         </>
       )}
 
       {status.running && tunnel.state === "starting" && (
-        <div className="flex h-40 items-center justify-center gap-2 text-muted-foreground text-xs">
-          <Spinner />{" "}
-          {tunnel.kind === "relay"
-            ? "Connecting to your server"
-            : "Creating tunnel"}
+        <div className="flex h-44 items-center justify-center">
+          <Spinner />
         </div>
       )}
 
-      {status.running && tunnel.state === "ready" && qrSrc && tunnel.link && (
+      {ready && qrSrc && tunnel.link && (
         <>
-          <div className="flex justify-center rounded-2xl bg-white p-2">
+          <div className="mx-auto rounded-xl bg-white p-1.5">
             <img
               src={qrSrc}
               alt="QR code with the phone access link"
-              className="size-52"
+              className="size-44"
               draggable={false}
             />
           </div>
-          <div className="flex gap-2">
+          <div className="grid grid-cols-2 gap-2">
             <Button
               size="sm"
               variant="outline"
-              className="flex-1"
               onClick={() => copy("link", tunnel.link ?? "")}
             >
               {copied === "link" ? "Copied" : "Copy link"}
@@ -180,12 +211,9 @@ export default function MobileAccessPanel({ status, onStatus }: Props) {
               New link
             </Button>
           </div>
-          <p className="truncate text-muted-foreground text-xs">
-            {tunnel.publicUrl}
-          </p>
           {status.telegram === "no-token" && (
             <p className="text-muted-foreground text-xs">
-              Telegram sign-in is off until a bot token is saved.
+              Telegram sign-in needs a bot token in Settings.
             </p>
           )}
         </>
@@ -193,8 +221,8 @@ export default function MobileAccessPanel({ status, onStatus }: Props) {
 
       {status.running && tunnel.state === "missing" && (
         <div className="flex flex-col gap-2 text-xs">
-          <p className="text-muted-foreground leading-relaxed">
-            The tunnel needs cloudflared. Install it, then try again.
+          <p className="text-muted-foreground">
+            Install cloudflared, then try again.
           </p>
           <button
             type="button"
@@ -211,7 +239,7 @@ export default function MobileAccessPanel({ status, onStatus }: Props) {
 
       {status.running && tunnel.state === "failed" && (
         <div className="flex flex-col gap-2 text-xs">
-          <p className="break-words text-destructive leading-relaxed">
+          <p className="break-words text-destructive">
             {tunnel.error ?? "The tunnel stopped."}
           </p>
           <Button size="sm" disabled={busy} onClick={() => void restart()}>

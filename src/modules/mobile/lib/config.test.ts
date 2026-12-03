@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_MOBILE_CONFIG,
+  describeTarget,
   parseConfig,
   relayErrors,
   startOptions,
+  telegramAlertTarget,
 } from "@/modules/mobile/lib/config";
 
 const relay = {
@@ -48,5 +50,22 @@ describe("mobile config", () => {
       mode: "relay",
       relayPort: 8770,
     });
+  });
+
+  it("targets Telegram alerts only when fully configured", () => {
+    expect(telegramAlertTarget(relay)).toEqual({
+      ownerId: 12345,
+      publicUrl: "https://term.example.com",
+    });
+    expect(telegramAlertTarget({ ...relay, telegramAlerts: false })).toBeNull();
+    expect(telegramAlertTarget({ ...relay, telegramOwnerId: "" })).toBeNull();
+    expect(telegramAlertTarget(DEFAULT_MOBILE_CONFIG)).toBeNull();
+  });
+
+  it("describes the target in one line", () => {
+    expect(describeTarget(relay)).toBe("term.example.com · Telegram");
+    expect(describeTarget(DEFAULT_MOBILE_CONFIG)).toBe(
+      "Private Cloudflare link",
+    );
   });
 });

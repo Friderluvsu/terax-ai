@@ -12,24 +12,30 @@
 </head>
 <body>
 <header class="bar">
-  <div class="row">
-    <div class="brand"><span class="dot" id="link-dot"></span>Terax</div>
-    <select id="space" aria-label="Space"></select>
-    <div class="tools">
+  <span class="dot" id="link-dot"></span>
+  <select id="space" aria-label="Space"></select>
+  <button type="button" id="menu-btn" class="icon" aria-label="View options" aria-expanded="false">&#8943;</button>
+  <div id="menu" class="sheet down" hidden>
+    <div class="sheet-row">
       <button type="button" id="font-down" aria-label="Smaller text">A-</button>
       <button type="button" id="font-up" aria-label="Larger text">A+</button>
-      <button type="button" id="wrap" aria-pressed="false" aria-label="Wrap lines">Wrap</button>
+      <button type="button" id="wrap" aria-pressed="false">Wrap</button>
     </div>
+    <button type="button" id="close-term" class="danger">Close terminal</button>
   </div>
-  <nav class="tabs" id="tabs" role="tablist" aria-label="Terminals"></nav>
 </header>
 <main id="screen-wrap">
   <pre id="screen" aria-live="off"></pre>
   <div id="empty" class="empty" hidden></div>
-  <button type="button" id="to-bottom" class="to-bottom" hidden aria-label="Scroll to bottom">&#8595;</button>
+  <button type="button" id="to-bottom" class="to-bottom" hidden>Live &#8595;</button>
 </main>
 <footer class="composer">
+  <div id="new-sheet" class="sheet up" role="menu" aria-label="New terminal" hidden></div>
   <div id="choices" class="choices" role="group" aria-label="Answer" hidden></div>
+  <div class="tabs-row">
+    <nav class="tabs" id="tabs" role="tablist" aria-label="Terminals"></nav>
+    <button type="button" id="new-btn" class="icon" aria-label="New terminal" aria-expanded="false">+</button>
+  </div>
   <div class="keys" role="toolbar" aria-label="Keys">
     <button type="button" data-key="esc">Esc</button>
     <button type="button" data-key="tab">Tab</button>

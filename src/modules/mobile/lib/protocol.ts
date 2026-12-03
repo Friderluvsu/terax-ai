@@ -1,7 +1,7 @@
 import type { Tab } from "@/modules/tabs/lib/useTabs";
 import { leafIds } from "@/modules/terminal/lib/panes";
 
-export const MAX_SCREEN_LINES = 1000;
+export const MAX_SCREEN_LINES = 5000;
 export const MAX_SEND_CHARS = 16_000;
 
 export type MobileAgent = { agent: string; status: "working" | "waiting" };
@@ -146,4 +146,33 @@ export function screenHash(text: string, cols: number): string {
     hash = Math.imul(hash, 0x01000193);
   }
   return `${(hash >>> 0).toString(36)}-${text.length}`;
+}
+
+export type MobileNewRequest = {
+  spaceId: string;
+  agent: string | null;
+  from: number | null;
+};
+
+/** The phone may only pick a known space and a launcher the user configured. */
+export function parseNew(
+  params: unknown,
+  spaceIds: readonly string[],
+  agents: readonly string[],
+): MobileNewRequest {
+  const value = record(params);
+  const spaceId =
+    typeof value.spaceId === "string" && spaceIds.includes(value.spaceId)
+      ? value.spaceId
+      : null;
+  if (spaceId === null) throw new MobileRequestError("space is not available");
+  let agent: string | null = null;
+  if (value.agent !== undefined && value.agent !== null) {
+    if (typeof value.agent !== "string" || !agents.includes(value.agent)) {
+      throw new MobileRequestError("agent is not available");
+    }
+    agent = value.agent;
+  }
+  const from = Number.isSafeInteger(value.from) ? (value.from as number) : null;
+  return { spaceId, agent, from };
 }
