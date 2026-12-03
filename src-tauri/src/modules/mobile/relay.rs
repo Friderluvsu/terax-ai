@@ -38,7 +38,7 @@ pub fn validate(host: &str, remote_port: u16, public_url: &str) -> Result<RelayC
     })
 }
 
-fn normalize_public_url(url: &str) -> Option<String> {
+pub fn normalize_public_url(url: &str) -> Option<String> {
     if url.len() > MAX_URL_LEN {
         return None;
     }

@@ -6,6 +6,8 @@
 //! for the configured owner.
 
 mod http;
+mod notify;
+mod quick;
 mod relay;
 mod telegram;
 mod tunnel;
@@ -14,7 +16,6 @@ use std::collections::HashMap;
 use std::io::{BufRead, BufReader};
 use std::net::{TcpListener, TcpStream};
 use std::path::PathBuf;
-use std::process::Child;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, SyncSender};
 use std::sync::{Arc, Mutex};
@@ -81,6 +82,18 @@ pub struct TunnelInfo {
     link: Option<String>,
     qr_svg: Option<String>,
     error: Option<String>,
+    detail: Option<String>,
+}
+
+impl TunnelInfo {
+    fn starting(kind: TunnelKind, detail: &str) -> Self {
+        Self {
+            state: TunnelState::Starting,
+            kind,
+            detail: Some(detail.into()),
+            ..Self::default()
+        }
+    }
 }
 
 #[derive(Clone, Serialize)]
@@ -122,9 +135,8 @@ struct Server {
     port: u16,
     last_client_ms: Arc<AtomicU64>,
     tunnel: TunnelInfo,
-    child: Option<Child>,
-    relay_child: Option<Arc<SharedChild>>,
-    relay_stop: Option<Sender<()>>,
+    tunnel_child: Option<Arc<SharedChild>>,
+    supervisor_stop: Option<Sender<()>>,
     telegram: TelegramState,
 }
 
@@ -134,6 +146,11 @@ struct Inner {
     pending: Mutex<HashMap<u64, SyncSender<FrontendReply>>>,
     next_request: AtomicU64,
     generation: AtomicU64,
+    /// Set once QUIC to Cloudflare fails; later tunnels in this app session use HTTP/2.
+    quick_http2: AtomicBool,
+    bot_token: Mutex<Option<Arc<str>>>,
+    bot_token_epoch: AtomicU64,
+    notify_limit: Mutex<notify::RateLimiter>,
 }
 
 #[derive(Clone, Default)]
@@ -184,12 +201,8 @@ fn stop_server(mut server: Server) {
         &([127, 0, 0, 1], server.port).into(),
         Duration::from_millis(200),
     );
-    if let Some(mut child) = server.child.take() {
-        let _ = child.kill();
-        let _ = child.wait();
-    }
-    drop(server.relay_stop.take());
-    if let Some(child) = server.relay_child.take() {
+    drop(server.supervisor_stop.take());
+    if let Some(child) = server.tunnel_child.take() {
         let _ = child.kill();
     }
 }
@@ -263,7 +276,7 @@ pub async fn mobile_start(
         .map(|relay| relay::validate(&relay.host, relay.remote_port, &relay.public_url))
         .transpose()?;
     let telegram_auth = if relay_config.is_some() {
-        Some(read_bot_token(&app).await.map(|token| TelegramAuth {
+        Some(bot_token(&app, &state).await.map(|token| TelegramAuth {
             secret: telegram::secret_key(&token),
             owner_id: options.telegram_owner_id,
         }))
@@ -305,12 +318,9 @@ pub async fn mobile_start(
             .map_err(|error| format!("spawn phone access listener: {error}"))?;
     }
 
-    let (relay_stop, relay_stop_rx) = mpsc::channel::<()>();
+    let (supervisor_stop, supervisor_stop_rx) = mpsc::channel::<()>();
     let tunnel = match &relay_config {
-        None => TunnelInfo {
-            state: TunnelState::Starting,
-            ..TunnelInfo::default()
-        },
+        None => TunnelInfo::starting(TunnelKind::Quick, quick::DETAIL_CONNECTING),
         Some(config) => {
             let link = format!("{}/#k={token}", config.public_url);
             TunnelInfo {
@@ -320,6 +330,7 @@ pub async fn mobile_start(
                 qr_svg: qr_svg(&link),
                 link: Some(link),
                 error: None,
+                detail: None,
             }
         }
     };
@@ -329,9 +340,8 @@ pub async fn mobile_start(
         port,
         last_client_ms,
         tunnel,
-        child: None,
-        relay_child: None,
-        relay_stop: relay_config.is_some().then_some(relay_stop),
+        tunnel_child: None,
+        supervisor_stop: Some(supervisor_stop),
         telegram: telegram_state,
     };
 
@@ -345,128 +355,67 @@ pub async fn mobile_start(
         *guard = Some(server);
     }
 
-    let tunnel_outcome: Result<Option<Child>, (TunnelState, Option<String>)> = if let Some(config) =
-        relay_config
-    {
-        match relay::find_ssh() {
-            None => Err((TunnelState::Missing, Some("ssh not found".into()))),
-            Some(ssh) => {
-                let relay = RelayRun {
-                    app: app.clone(),
-                    state: state.clone(),
-                    generation,
-                    port,
-                    ssh,
-                    config,
-                    stop: relay_stop_rx,
-                };
-                thread::Builder::new()
-                    .name("terax-mobile-relay".into())
-                    .stack_size(128 * 1024)
-                    .spawn(move || relay.run())
-                    .map(|_| None)
-                    .map_err(|error| {
-                        (
-                            TunnelState::Failed,
-                            Some(format!("start relay supervisor: {error}")),
-                        )
-                    })
+    let tunnel_outcome: Result<(), (TunnelState, Option<String>)> =
+        if let Some(config) = relay_config {
+            match relay::find_ssh() {
+                None => Err((TunnelState::Missing, Some("ssh not found".into()))),
+                Some(ssh) => {
+                    let relay = RelayRun {
+                        app: app.clone(),
+                        state: state.clone(),
+                        generation,
+                        port,
+                        ssh,
+                        config,
+                        stop: supervisor_stop_rx,
+                    };
+                    thread::Builder::new()
+                        .name("terax-mobile-relay".into())
+                        .stack_size(128 * 1024)
+                        .spawn(move || relay.run())
+                        .map(|_| ())
+                        .map_err(|error| {
+                            (
+                                TunnelState::Failed,
+                                Some(format!("start relay supervisor: {error}")),
+                            )
+                        })
+                }
             }
-        }
-    } else {
-        match tunnel::find_cloudflared() {
-            None => Err((TunnelState::Missing, None)),
-            Some(binary) => {
-                let last_error = Arc::new(Mutex::new(None::<String>));
-                let on_line = {
-                    let (app, state, token, last_error) = (
-                        app.clone(),
-                        state.clone(),
-                        token.clone(),
-                        last_error.clone(),
-                    );
-                    move |line: &str| {
-                        if line.contains(" ERR ") {
-                            *last_error.lock().expect("tunnel error poisoned") =
-                                Some(line.chars().take(300).collect());
-                        }
-                        let Some(url) = tunnel::parse_quick_tunnel_url(line) else {
-                            return;
-                        };
-                        let link = format!("{url}/#k={token}");
-                        {
-                            let mut guard = state.0.server.lock().expect("mobile server poisoned");
-                            let Some(server) = guard
-                                .as_mut()
-                                .filter(|server| server.generation == generation)
-                            else {
-                                return;
-                            };
-                            if server.tunnel.public_url.is_some() {
-                                return;
-                            }
-                            server.tunnel = TunnelInfo {
-                                state: TunnelState::Ready,
-                                kind: TunnelKind::Quick,
-                                public_url: Some(url),
-                                qr_svg: qr_svg(&link),
-                                link: Some(link),
-                                error: None,
-                            };
-                        }
-                        emit_status(&app, &state);
-                    }
-                };
-                let on_exit = {
-                    let (app, state) = (app.clone(), state.clone());
-                    move || {
-                        {
-                            let mut guard = state.0.server.lock().expect("mobile server poisoned");
-                            let Some(server) = guard
-                                .as_mut()
-                                .filter(|server| server.generation == generation)
-                            else {
-                                return;
-                            };
-                            let error = last_error.lock().expect("tunnel error poisoned").take();
-                            server.tunnel = TunnelInfo {
-                                state: TunnelState::Failed,
-                                error: Some(error.unwrap_or_else(|| "cloudflared exited".into())),
-                                ..TunnelInfo::default()
-                            };
-                        }
-                        emit_status(&app, &state);
-                    }
-                };
-                tunnel::spawn(&binary, port, on_line, on_exit)
-                    .map(Some)
-                    .map_err(|error| {
-                        (
-                            TunnelState::Failed,
-                            Some(format!("start cloudflared: {error}")),
-                        )
-                    })
+        } else {
+            match tunnel::find_cloudflared() {
+                None => Err((TunnelState::Missing, None)),
+                Some(binary) => {
+                    let run = quick::QuickRun {
+                        app: app.clone(),
+                        state: state.clone(),
+                        generation,
+                        port,
+                        binary,
+                        token,
+                        stop: supervisor_stop_rx,
+                    };
+                    thread::Builder::new()
+                        .name("terax-mobile-tunnel".into())
+                        .stack_size(128 * 1024)
+                        .spawn(move || run.run())
+                        .map(|_| ())
+                        .map_err(|error| {
+                            (
+                                TunnelState::Failed,
+                                Some(format!("start tunnel supervisor: {error}")),
+                            )
+                        })
+                }
             }
-        }
-    };
+        };
 
-    {
-        let mut guard = state.0.server.lock().expect("mobile server poisoned");
-        match (
-            guard.as_mut().filter(|s| s.generation == generation),
-            tunnel_outcome,
-        ) {
-            (Some(server), Ok(child)) => server.child = child,
-            (Some(server), Err((tunnel_state, error))) => {
-                server.tunnel.state = tunnel_state;
-                server.tunnel.error = error;
-            }
-            (None, Ok(Some(mut child))) => {
-                let _ = child.kill();
-                let _ = child.wait();
-            }
-            (None, _) => {}
-        }
+    if let Err((tunnel_state, error)) = tunnel_outcome {
+        with_server(&state, generation, |server| {
+            server.tunnel.state = tunnel_state;
+            server.tunnel.error = error;
+            server.tunnel.detail = None;
+        });
     }
     let status = state.status();
     emit_status(&app, &state);
@@ -559,13 +508,23 @@ fn handle_connection(mut stream: TcpStream, ctx: &ServeContext) {
 type Reply = (u16, &'static str, String);
 
 fn route(request: &http::Request, ctx: &ServeContext) -> Reply {
-    let html = "text/html; charset=utf-8";
     match (request.method.as_str(), request.path.as_str()) {
-        ("GET", "/") => (200, html, INDEX_HTML.to_string()),
+        ("POST", path) if path.starts_with("/api/") => api(request, &path[5..], ctx),
+        (method, path) => public_route(method, path),
+    }
+}
+
+/// Everything served without a token: the page assets and the tunnel health check.
+fn public_route(method: &str, path: &str) -> Reply {
+    match (method, path) {
+        ("GET", "/") => (200, "text/html; charset=utf-8", INDEX_HTML.to_string()),
         ("GET", "/app.js") => (200, "text/javascript; charset=utf-8", APP_JS.to_string()),
         ("GET", "/app.css") => (200, "text/css; charset=utf-8", APP_CSS.to_string()),
-        ("POST", path) if path.starts_with("/api/") => api(request, &path[5..], ctx),
-        (_, path) if path.starts_with("/api/") || matches!(path, "/" | "/app.js" | "/app.css") => {
+        ("GET", "/healthz") => (200, "text/plain; charset=utf-8", "ok".into()),
+        (_, path)
+            if path.starts_with("/api/")
+                || matches!(path, "/" | "/app.js" | "/app.css" | "/healthz") =>
+        {
             (405, "text/plain", "method not allowed".into())
         }
         _ => (404, "text/plain", "not found".into()),
@@ -703,15 +662,34 @@ async fn read_bot_token(app: &tauri::AppHandle) -> Option<String> {
     }
 }
 
+/// The keychain token, cached for the app session. The epoch keeps a read that
+/// raced `mobile_telegram_set_token` from caching the replaced value.
+async fn bot_token(app: &tauri::AppHandle, state: &MobileState) -> Option<Arc<str>> {
+    let epoch = {
+        let cached = state.0.bot_token.lock().expect("bot token poisoned");
+        if let Some(token) = cached.as_ref() {
+            return Some(token.clone());
+        }
+        state.0.bot_token_epoch.load(Ordering::Acquire)
+    };
+    let token: Arc<str> = read_bot_token(app).await?.into();
+    let mut cached = state.0.bot_token.lock().expect("bot token poisoned");
+    if state.0.bot_token_epoch.load(Ordering::Acquire) == epoch {
+        *cached = Some(token.clone());
+    }
+    Some(token)
+}
+
 #[tauri::command]
 pub async fn mobile_telegram_set_token(
     app: tauri::AppHandle,
     secrets_state: tauri::State<'_, SecretsState>,
+    state: tauri::State<'_, MobileState>,
     token: Option<String>,
 ) -> Result<(), String> {
     let service = telegram::TOKEN_SERVICE.to_string();
     let account = telegram::TOKEN_ACCOUNT.to_string();
-    match token {
+    let result = match token {
         None => secrets::secrets_delete(app, secrets_state, service, account).await,
         Some(token) => {
             let token = token.trim();
@@ -720,7 +698,51 @@ pub async fn mobile_telegram_set_token(
             }
             secrets::secrets_set(app, secrets_state, service, account, token.to_string()).await
         }
+    };
+    let mut cached = state.0.bot_token.lock().expect("bot token poisoned");
+    state.0.bot_token_epoch.fetch_add(1, Ordering::AcqRel);
+    *cached = None;
+    result
+}
+
+#[tauri::command]
+pub async fn mobile_telegram_notify(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, MobileState>,
+    owner_id: i64,
+    public_url: Option<String>,
+    text: String,
+    open_leaf: Option<u32>,
+) -> Result<(), String> {
+    if owner_id <= 0 {
+        return Err("invalid Telegram user id".into());
     }
+    let text = notify::cap_text(&text).ok_or("empty notification")?;
+    let button = public_url
+        .as_deref()
+        .and_then(|url| notify::button_url(url, open_leaf));
+    let body = notify::payload(owner_id, &text, button.as_deref()).to_string();
+    let state = state.inner().clone();
+    let dropped = {
+        let mut limit = state.0.notify_limit.lock().expect("notify limit poisoned");
+        match limit.admit(std::time::Instant::now()) {
+            None => return Ok(()),
+            Some(dropped) => dropped,
+        }
+    };
+    if dropped > 0 {
+        log::warn!("phone access: rate limit dropped {dropped} Telegram notifications");
+    }
+    tauri::async_runtime::spawn(async move {
+        let Some(token) = bot_token(&app, &state).await else {
+            log::warn!("phone access: Telegram notification skipped, no bot token");
+            return;
+        };
+        if let Err(error) = notify::send(&token, body).await {
+            log::warn!("phone access: Telegram notification failed: {error}");
+        }
+    });
+    Ok(())
 }
 
 #[tauri::command]
@@ -756,7 +778,7 @@ impl RelayRun {
                 return;
             };
             let failed = with_server(&self.state, self.generation, |server| {
-                server.relay_child = None;
+                server.tunnel_child = None;
                 server.tunnel.state = TunnelState::Failed;
                 server.tunnel.error = Some(error);
             });
@@ -809,7 +831,7 @@ impl RelayRun {
                 });
         }
         let stored = with_server(&self.state, self.generation, |server| {
-            server.relay_child = Some(child.clone());
+            server.tunnel_child = Some(child.clone());
         });
         if !stored {
             let _ = child.kill();
@@ -836,5 +858,22 @@ impl RelayRun {
             (true, Ok(status)) => format!("ssh exited ({status})"),
             (true, Err(error)) => format!("ssh wait failed: {error}"),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn health_check_is_public_plain_text() {
+        assert_eq!(
+            public_route("GET", "/healthz"),
+            (200, "text/plain; charset=utf-8", "ok".to_string())
+        );
+        assert_eq!(public_route("POST", "/healthz").0, 405);
+        assert_eq!(public_route("GET", "/healthz/x").0, 404);
+        assert_eq!(public_route("GET", "/api/list").0, 405);
+        assert_eq!(public_route("GET", "/").0, 200);
     }
 }
