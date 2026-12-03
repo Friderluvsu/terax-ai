@@ -39,6 +39,10 @@ import { writeTerminalClipboard } from "../lib/terminalClipboard";
 import { LatestClipboardWrite } from "@/modules/terminal/lib/LatestClipboardWrite";
 import { hostname } from "@tauri-apps/plugin-os";
 import { createSessionOsc7HostFilter } from "@/modules/terminal/lib/osc-handlers";
+import {
+  TerminalTitleTracker,
+  useTerminalTitleStore,
+} from "@/modules/terminal/lib/terminalTitles";
 import { GhosttySemanticEventRouter } from "./core/GhosttySemanticEventRouter";
 import { LongCommandTracker } from "./core/LongCommandTracker";
 import { PromptInputTracker } from "./core/PromptInputTracker";
@@ -103,6 +107,7 @@ type GhosttySession = {
   model: GhosttyTerminalModelApi | null;
   promptTracker: PromptInputTracker;
   longCommands: LongCommandTracker;
+  title: TerminalTitleTracker;
   surface: GhosttySurface | null;
   surfaceOptions: GhosttySurfaceBaseOptions | null;
   input: GhosttyInputController | null;
@@ -477,6 +482,7 @@ export function disposeGhosttySession(leafId: number): boolean {
   session.surface?.dispose();
   clearLeafGeometry(leafId);
   disposeGhosttyBlocks(leafId);
+  session.title.reset();
   session.model?.dispose();
   session.unsubscribeResizeInteraction();
   session.ptyResize.reset();
@@ -504,6 +510,7 @@ export async function respawnGhosttySession(
   session.model = null;
   session.promptTracker.reset();
   session.longCommands.reset();
+  session.title.reset();
   session.callbacks.onModel?.(null);
   session.ptyResize.reset();
   session.writer.detach();
@@ -616,6 +623,9 @@ function ensureSession(
     model: null,
     promptTracker: new PromptInputTracker(),
     longCommands: new LongCommandTracker(),
+    title: new TerminalTitleTracker((title) =>
+      useTerminalTitleStore.getState().setTitle(leafId, title),
+    ),
     surface: null,
     surfaceOptions: null,
     input: null,
@@ -749,7 +759,9 @@ async function initializeSessionGeneration(
       },
       onCommandState: (running) => {
         if (!running) mark("firstPromptMs");
+        session.title.setRunning(running);
       },
+      onTitle: (title) => session.title.setTitle(title),
     },
     acceptHost,
   );

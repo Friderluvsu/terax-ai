@@ -47,6 +47,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { SectionHeader } from "../components/SectionHeader";
 import { SettingRow } from "../components/SettingRow";
+import { useSettingsEmbedded } from "../settingsHost";
 
 export function ThemesSection() {
   const { themeId, setThemeId, resolvedMode, customThemes } = useTheme();
@@ -64,15 +65,16 @@ export function ThemesSection() {
   const [bgError, setBgError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const bgInputRef = useRef<HTMLInputElement | null>(null);
+  const embedded = useSettingsEmbedded();
 
   const onCreateTheme = () => {
     void emitThemeEdit({ action: "create" });
-    void getCurrentWindow().hide();
+    if (!embedded) void getCurrentWindow().hide();
   };
 
   const onEditTheme = (id: string) => {
     void emitThemeEdit({ action: "edit", id });
-    void getCurrentWindow().hide();
+    if (!embedded) void getCurrentWindow().hide();
   };
 
   const editorThemePref = usePreferencesStore((s) => s.editorTheme);

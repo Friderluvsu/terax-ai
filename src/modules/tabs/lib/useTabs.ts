@@ -1,4 +1,5 @@
 import { isMarkdownPath } from "@/lib/utils";
+import type { SettingsTab as SettingsSection } from "@/modules/settings/openSettingsWindow";
 import {
   type AgentInstanceCount,
   createAgentPanePlan,
@@ -60,6 +61,8 @@ export type TerminalTab = TabBase & {
   private?: boolean;
   /** User-set label that overrides the cwd-derived name. Survives cd. */
   customTitle?: string;
+  /** Launcher label of an agent tab ("Claude"); prefixes the dynamic title. */
+  agentLabel?: string;
   /** Orchestra board shown as a canvas of tiles instead of split panes.
    *  `repo` is pinned because `cwd` follows whichever tile has focus. */
   board?: { run: string; repo: string };
@@ -145,6 +148,13 @@ export type GitCommitFileDiffTab = TabBase & {
   originalPath: string | null;
 };
 
+export type SettingsPageTab = TabBase & {
+  id: number;
+  kind: "settings";
+  title: string;
+  section: SettingsSection;
+};
+
 export type Tab =
   | TerminalTab
   | EditorTab
@@ -153,7 +163,8 @@ export type Tab =
   | AiDiffTab
   | GitDiffTab
   | GitHistoryTab
-  | GitCommitFileDiffTab;
+  | GitCommitFileDiffTab
+  | SettingsPageTab;
 
 export type TabPatch = Partial<{
   title: string;
@@ -406,8 +417,10 @@ export function planCloseOtherTabs(
   };
 }
 
-export function canReplaceLastTab(tab: Tab): tab is GitHistoryTab {
-  return tab.kind === "git-history";
+export function canReplaceLastTab(
+  tab: Tab,
+): tab is GitHistoryTab | SettingsPageTab {
+  return tab.kind === "git-history" || tab.kind === "settings";
 }
 
 export function planSingleTabClose(
@@ -424,7 +437,7 @@ export function planSingleTabClose(
       allocId(),
       allocId(),
       closing.spaceId,
-      closing.repoRoot,
+      closing.kind === "git-history" ? closing.repoRoot : undefined,
     );
     return {
       tabs: tabs.map((tab) => (tab.id === closingId ? replacement : tab)),
@@ -568,6 +581,48 @@ export function planCommitHistoryOpen(
         title,
         repoRoot: input.repoRoot,
       } satisfies GitHistoryTab,
+    ],
+    targetId: id,
+  };
+}
+
+/** Settings is a single tab per window: reopening moves it into the active
+ *  space and switches to the requested section, keeping the current one when
+ *  none is given. */
+export function planSettingsTabOpen(
+  tabs: Tab[],
+  section: SettingsSection | undefined,
+  spaceId: string,
+  allocId: () => number,
+): { tabs: Tab[]; targetId: number } {
+  const existing = tabs.find(
+    (tab): tab is SettingsPageTab => tab.kind === "settings",
+  );
+  if (existing) {
+    const nextSection = section ?? existing.section;
+    if (existing.spaceId === spaceId && existing.section === nextSection) {
+      return { tabs, targetId: existing.id };
+    }
+    return {
+      tabs: tabs.map((tab) =>
+        tab.id === existing.id
+          ? { ...existing, spaceId, section: nextSection }
+          : tab,
+      ),
+      targetId: existing.id,
+    };
+  }
+  const id = allocId();
+  return {
+    tabs: [
+      ...tabs,
+      {
+        id,
+        kind: "settings",
+        spaceId,
+        title: "Settings",
+        section: section ?? "general",
+      } satisfies SettingsPageTab,
     ],
     targetId: id,
   };
@@ -930,7 +985,7 @@ export function useTabs(initial?: Partial<TerminalTab>) {
           kind: "terminal",
           spaceId: options.spaceId ?? activeSpaceIdRef.current,
           title,
-          customTitle: title,
+          agentLabel: title,
           cwd,
           paneTree,
           activeLeafId: agentLeafIds[0],
@@ -1267,6 +1322,22 @@ export function useTabs(initial?: Partial<TerminalTab>) {
         tabsRef.current = plan.tabs;
         setTabs(plan.tabs);
       }
+      setActiveId(plan.targetId);
+      return plan.targetId;
+    },
+    [setTabs, setActiveId],
+  );
+
+  const openSettingsTab = useCallback(
+    (section?: SettingsSection) => {
+      const curr = tabsRef.current;
+      const plan = planSettingsTabOpen(
+        curr,
+        section,
+        activeSpaceIdRef.current,
+        () => nextIdRef.current++,
+      );
+      if (plan.tabs !== curr) setTabs(plan.tabs);
       setActiveId(plan.targetId);
       return plan.targetId;
     },
@@ -1670,6 +1741,7 @@ export function useTabs(initial?: Partial<TerminalTab>) {
     openGitDiffTab,
     openCommitHistoryTab,
     openCommitFileDiffTab,
+    openSettingsTab,
     setAiDiffStatus,
     closeAiDiffTab,
     closeTab,

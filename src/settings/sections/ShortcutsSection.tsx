@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Kbd, KbdGroup } from "@/components/ui/kbd";
 import { usePreferencesStore } from "@/modules/settings/preferences";
+import { SHORTCUT_RECORDER_ATTR } from "@/modules/shortcuts/lib/shortcutScope";
 import { setShortcuts } from "@/modules/settings/store";
 import {
   getBindingTokens,
@@ -250,6 +251,7 @@ function ShortcutRow({
           }}
           onBlur={isRecording ? onStopRecording : undefined}
           onKeyDown={recordKey}
+          {...(isRecording && { [SHORTCUT_RECORDER_ATTR]: "" })}
           className="flex min-w-[100px] cursor-pointer items-center justify-end gap-1 rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
         >
           {isRecording ? (
