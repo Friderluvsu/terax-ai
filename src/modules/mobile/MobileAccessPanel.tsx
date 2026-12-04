@@ -111,11 +111,12 @@ export default function MobileAccessPanel({ status, onStatus }: Props) {
         ? status.telegram === "ready"
           ? "Open the bot in Telegram or scan"
           : "Scan with your phone camera"
-        : tunnel.state === "starting"
-          ? tunnel.kind === "relay"
-            ? "Connecting to your server"
-            : "Creating tunnel"
-          : "Link unavailable";
+        : (tunnel.detail ??
+          (tunnel.state === "starting"
+            ? tunnel.kind === "relay"
+              ? "Connecting to your server"
+              : "Creating tunnel"
+            : "Link unavailable"));
 
   return (
     <div className="flex flex-col gap-3">
