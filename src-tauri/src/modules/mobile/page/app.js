@@ -436,6 +436,22 @@ async function send(method, params) {
   }
 }
 
+// Mobile keyboards shrink only the visual viewport; pin the layout to it so the composer stays above the keyboard.
+function fitViewport() {
+  const viewport = window.visualViewport;
+  if (!viewport) return;
+  const root = document.documentElement;
+  root.style.setProperty("--vv-height", `${Math.round(viewport.height)}px`);
+  root.style.setProperty("--vv-top", `${Math.round(viewport.offsetTop)}px`);
+  root.classList.toggle("keyboard", window.innerHeight - viewport.height > 120 || document.activeElement === els.input);
+  if (state.stickToBottom) els.wrap.scrollTop = els.wrap.scrollHeight;
+}
+
+window.visualViewport?.addEventListener("resize", fitViewport);
+window.visualViewport?.addEventListener("scroll", fitViewport);
+els.input.addEventListener("focus", fitViewport);
+els.input.addEventListener("blur", fitViewport);
+
 function savePrefs() {
   storageSet(localStorage, PREFS_KEY, JSON.stringify(prefs));
   applyFont();

@@ -43,9 +43,13 @@ html, body {
 }
 
 body {
+  position: fixed;
+  top: var(--vv-top, 0px);
+  left: 0;
+  width: 100%;
   display: flex;
   flex-direction: column;
-  height: 100dvh;
+  height: var(--vv-height, 100dvh);
   overflow: hidden;
 }
 
@@ -263,6 +267,7 @@ main {
   border-top: 1px solid var(--line);
   background: var(--panel);
 }
+html.keyboard .composer { padding-bottom: 8px; }
 
 .choices {
   display: flex;
