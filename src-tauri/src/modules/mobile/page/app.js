@@ -28,6 +28,9 @@ const els = {
   newSheet: $("new-sheet"),
   newBtn: $("new-btn"),
   closeTerm: $("close-term"),
+  liveToggle: $("live-typing"),
+  send: $("send"),
+  sendIcon: $("send-icon"),
 };
 
 function storageGet(store, key) {
@@ -120,12 +123,13 @@ function takeAuth() {
 
 const authorization = takeAuth();
 function loadPrefs() {
-  const defaults = { fontSize: 0, wrap: true };
+  const defaults = { fontSize: 0, wrap: true, liveTyping: true };
   try {
     const saved = JSON.parse(storageGet(localStorage, PREFS_KEY) || "{}");
     return {
       fontSize: Number.isFinite(saved.fontSize) ? saved.fontSize : 0,
       wrap: saved.wrap !== false,
+      liveTyping: saved.liveTyping !== false,
     };
   } catch {
     return defaults;
@@ -147,6 +151,8 @@ const state = {
   stopped: false,
   stickToBottom: true,
   choicesKey: "",
+  typed: "",
+  typing: Promise.resolve(),
 };
 
 class ApiError extends Error {
@@ -283,6 +289,7 @@ function selectLeaf(leaf) {
   const terminal = state.terminals.find((item) => item.leaf === leaf);
   state.leaf = leaf;
   state.spaceId = terminal ? terminal.spaceId : state.spaceId;
+  resetTyped();
   goLive();
   els.screen.textContent = "";
   renderChoices(null);
@@ -357,6 +364,10 @@ function applyFont() {
   els.screen.style.fontSize = `${size.toFixed(2)}px`;
   els.screen.classList.toggle("wrap", prefs.wrap);
   els.wrapToggle.setAttribute("aria-pressed", String(prefs.wrap));
+  els.liveToggle.setAttribute("aria-pressed", String(prefs.liveTyping));
+  els.input.placeholder = prefs.liveTyping ? "Typing goes straight to the terminal" : "Type a command or reply";
+  els.send.setAttribute("aria-label", prefs.liveTyping ? "Enter" : "Send");
+  els.sendIcon.setAttribute("href", prefs.liveTyping ? "#i-return" : "#i-up");
 }
 
 function nearBottom() {
@@ -435,8 +446,38 @@ function autosize() {
   els.input.style.height = `${Math.min(els.input.scrollHeight, 120)}px`;
 }
 
+function resetTyped() {
+  state.typed = "";
+  els.input.value = "";
+  autosize();
+}
+
+function typedDelta(from, to) {
+  const a = Array.from(from);
+  const b = Array.from(to);
+  let same = 0;
+  while (same < a.length && same < b.length && a[same] === b[same]) same += 1;
+  return "\x7f".repeat(a.length - same) + b.slice(same).join("");
+}
+
+// Mirrors the textarea into the terminal as it changes; requests stay in order.
+function syncTyped() {
+  state.typing = state.typing.then(async () => {
+    const target = els.input.value;
+    const delta = typedDelta(state.typed, target);
+    if (delta === "") return;
+    if (await send("send", { text: delta, enter: false })) state.typed = target;
+  });
+  return state.typing;
+}
+
 els.form.addEventListener("submit", async (event) => {
   event.preventDefault();
+  if (prefs.liveTyping) {
+    await syncTyped();
+    if (await send("key", { key: "enter" })) resetTyped();
+    return;
+  }
   const text = els.input.value;
   if (await send("send", { text, enter: true })) {
     els.input.value = "";
@@ -444,8 +485,19 @@ els.form.addEventListener("submit", async (event) => {
   }
 });
 
-els.input.addEventListener("input", autosize);
+els.input.addEventListener("input", (event) => {
+  autosize();
+  if (prefs.liveTyping && !event.isComposing) void syncTyped();
+});
+els.input.addEventListener("compositionend", () => {
+  if (prefs.liveTyping) void syncTyped();
+});
 els.input.addEventListener("keydown", (event) => {
+  if (prefs.liveTyping && event.key === "Backspace" && els.input.value === "") {
+    event.preventDefault();
+    void send("key", { key: "backspace" });
+    return;
+  }
   if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
     event.preventDefault();
     els.form.requestSubmit();
@@ -453,7 +505,13 @@ els.input.addEventListener("keydown", (event) => {
 });
 
 for (const button of document.querySelectorAll("[data-key]")) {
-  button.addEventListener("click", () => void send("key", { key: button.dataset.key }));
+  button.addEventListener("click", async () => {
+    if (prefs.liveTyping) {
+      await syncTyped();
+      resetTyped();
+    }
+    void send("key", { key: button.dataset.key });
+  });
 }
 
 $("font-down").addEventListener("click", () => {
@@ -469,6 +527,11 @@ $("font-up").addEventListener("click", () => {
 els.wrapToggle.addEventListener("click", () => {
   prefs.wrap = !prefs.wrap;
   state.hash = null;
+  savePrefs();
+});
+els.liveToggle.addEventListener("click", () => {
+  prefs.liveTyping = !prefs.liveTyping;
+  resetTyped();
   savePrefs();
 });
 
