@@ -349,6 +349,7 @@ pub fn run() {
             modules::mobile::mobile_respond,
             modules::mobile::mobile_telegram_set_token,
             modules::mobile::mobile_telegram_has_token,
+            modules::mobile::mobile_telegram_notify,
             get_launch_dir,
             get_launch_files,
             open_settings_window,

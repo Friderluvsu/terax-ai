@@ -8,6 +8,7 @@ export type MobileStatus = {
     link: string | null;
     qrSvg: string | null;
     error: string | null;
+    detail?: string | null;
     kind?: "quick" | "relay";
   };
   telegram?: "off" | "ready" | "no-token";
