@@ -5,6 +5,7 @@ import {
   matchBinding,
   type ShortcutId,
 } from "../shortcuts";
+import { isShortcutRecorderTarget } from "./shortcutScope";
 
 export type ShortcutHandler = (e: KeyboardEvent) => void;
 export type ShortcutHandlers = Partial<Record<ShortcutId, ShortcutHandler>>;
@@ -25,6 +26,7 @@ export function useGlobalShortcuts(
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (isShortcutRecorderTarget(e.target)) return;
       const { handlers, options } = latest.current;
       for (const s of SHORTCUTS) {
         if (e.repeat && !s.allowRepeat) continue;

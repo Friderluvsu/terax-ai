@@ -1,11 +1,14 @@
-import type { ComponentProps } from "react";
+import { type ComponentProps, lazy, Suspense } from "react";
 import { cn } from "@/lib/utils";
 import { AiDiffStack, EditorStack, GitDiffStack } from "@/modules/editor";
 import { GitHistoryStack } from "@/modules/git-history";
 import { MarkdownStack } from "@/modules/markdown";
 import { PreviewStack } from "@/modules/preview";
+import type { SettingsTab as SettingsSection } from "@/modules/settings/openSettingsWindow";
 import type { Tab } from "@/modules/tabs";
 import { TerminalStack } from "@/modules/terminal";
+
+const EmbeddedSettings = lazy(() => import("@/settings/EmbeddedSettings"));
 
 type TerminalStackProps = ComponentProps<typeof TerminalStack>;
 type EditorStackProps = ComponentProps<typeof EditorStack>;
@@ -36,6 +39,7 @@ type Props = {
   onSetDocView: EditorStackProps["onSetDocView"];
   untitledActions: EditorStackProps["untitledActions"];
   explorerRoot: string | null;
+  onSettingsSectionChange: (section: SettingsSection) => void;
 };
 
 const LAYER = "absolute inset-0";
@@ -71,6 +75,7 @@ export function WorkspaceSurface({
   onSetDocView,
   untitledActions,
   explorerRoot,
+  onSettingsSectionChange,
 }: Props) {
   const kind = activeTab?.kind;
   const isTerminalTab = kind === "terminal";
@@ -170,6 +175,16 @@ export function WorkspaceSurface({
           onSearchHandle={onGitHistorySearchHandle}
         />
       </div>
+      {activeTab?.kind === "settings" && (
+        <div className={LAYER}>
+          <Suspense fallback={null}>
+            <EmbeddedSettings
+              section={activeTab.section}
+              onSectionChange={onSettingsSectionChange}
+            />
+          </Suspense>
+        </div>
+      )}
     </div>
   );
 }

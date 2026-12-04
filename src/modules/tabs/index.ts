@@ -4,7 +4,7 @@ export {
   useTabSwitcher,
   type TabSwitcherState,
 } from "./lib/useTabSwitcher";
-export { labelFor } from "./lib/tabLabel";
+export { dynamicTitleOf, labelFor, tooltipFor } from "./lib/tabLabel";
 export {
   MAX_PANES_PER_TAB,
   DEFAULT_SPACE_ID,
@@ -24,6 +24,7 @@ export {
   type GitDiffTab,
   type GitHistoryTab,
   type GitCommitFileDiffTab,
+  type SettingsPageTab,
   type AiDiffStatus,
   type TabPatch,
 } from "./lib/useTabs";
