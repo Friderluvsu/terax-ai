@@ -1,0 +1,423 @@
+.size-limit.mjs
+  s_82208da6c8924c::t_9ae0e8b2097e4f 19
+FORK.md
+  s_82208da6c8924c::t_ed22efb0814bca 18
+TERAX.md
+  s_82208da6c8924c::t_dc891ee51ed483 209,369-370,403,421,423-424,428
+scripts/README.md
+  s_f9a455e4469229::t_4e7562ddca26cc 48-49
+scripts/fork/fake-agent.py
+  s_ad871fd9b08574::t_3cf24ccfb271e5 1-371
+src-tauri/crates/terax-control-protocol/src/hook/adapt.rs
+  s_82208da6c8924c::t_cad2721f21f4ea 313-319,327-346,883-894
+src-tauri/src/lib.rs
+  s_edd6c3fe2d1f74::t_968a61eeecafb4 225-227,423,429-431,488-490
+src-tauri/src/modules/agent.rs
+  s_82208da6c8924c::t_bda9ac4febf30a 99-100,287-292,296-305,316-325,765-768,771,792-795,804-875,933,942-943,1140-1144,1148,1154,1158-1175,1204-1208
+src-tauri/src/modules/agent_chat.rs
+  s_f9a455e4469229::t_e603ea4a190501 1-1628
+src-tauri/src/modules/agent_events.rs
+  s_82208da6c8924c::t_91c7e121e5e841 8,101-102,132-133,135-137,149,182,188-196,201-202,204-238,325-413,603-616,622-629,696-702,728-943,1192-1312,1375-1379,1395,1500,1843-1851
+src-tauri/src/modules/mobile/alarm.rs
+  s_f9a455e4469229::t_54cc43428e8804 148
+src-tauri/src/modules/mobile/mod.rs
+  s_79e2796d89badf::t_fcefff8615b87e 38-40,42-43,47,54-56,72-93,101-103,207-234,238,251,253-256,259-262,267-295,610,739,817-819,969-972,1034-1047,1052,1058-1064,1075,1118-1189
+src-tauri/src/modules/mobile/page/app.css
+  s_82208da6c8924c::t_06e7246175928a 102-109,318,342-367,370-371,373-375,377,379,389,395-407,501-520,658-667,685-1115
+src-tauri/src/modules/mobile/page/app.js
+  s_82208da6c8924c::t_dac5404105621a 6-10,14-18,48,50-56,66,92,95-97,101-106,126-128,138-141,180-196,198,208-210,238-240,245-257,262-273,284,290,326-329,331-342,344-347,350-355,360-363,375-434,447-448,475,488,510-511,520-600,621,667-671,674,677-679,694,697-718,721-736,747-750,755-756,763-826,829-901,903-904,907-961,965,970-979,987-990,996,1009-1010,1014-1015,1023-1247,1253-1267,1269-1277,1280-1396,1423,1516-1585,1591-1593,1598-1602,1609-1612,1618-1630,1688-1689,1694-1695,1697-1699,1728,1738,1754,1758-1806,1821,1830-1846,1907-1932,1955-1956,1993,1995-1996,1998,2001-2002,2064-2077,2091-2173,2176-2212,2215-2221,2225-2234,2237-2250,2252-2456,2459-2502,2505,2508-2647,2649-2727,2948,2961,2967-2968,2982-2983,3032-3038,3043-3044,3047-3048,3050-3051,3103-3104,3195-3199
+src-tauri/src/modules/mobile/page/dials.js
+  s_82208da6c8924c::t_3a5b2e3dfb67fa 1-1279
+src-tauri/src/modules/mobile/page/index.html
+  s_82208da6c8924c::t_f9df4834fe098d 17-19,35,39-42,44-55,57-64,66-75,120,170,177-188
+src-tauri/src/modules/mobile/page/orbit.js
+  s_893fe92e24b571::t_a15741a75e495c 1-601
+src-tauri/src/modules/mobile/page/screen.js
+  s_edd6c3fe2d1f74::t_72f0aae6aa6410 2-3,176-207,220-401
+src-tauri/src/modules/mobile/page/sw.js
+  s_f9a455e4469229::t_4770da04de313a 5-12,32
+src-tauri/src/modules/mobile/push.rs
+  s_f9a455e4469229::t_ab553f75004af8 32-107,115,141,143-152,177-179,188,235,240-244,302,369-422
+src-tauri/src/modules/mod.rs
+  s_f9a455e4469229::t_ab118b47c017b7 2
+src-tauri/src/modules/pane_focus.rs
+  s_edd6c3fe2d1f74::t_29e54e56382fdc 1-6,26,32,68,71
+src-tauri/src/modules/pty/agent_detect.rs
+  s_f9a455e4469229::t_ba5093a9f41f08 245-251,962-979
+src-tauri/src/modules/pty/mod.rs
+  s_f9a455e4469229::t_d83931b5a98e7e 314,336-342
+src-tauri/src/modules/window_presentation.rs
+  s_f9a455e4469229::t_70205f8a323eb2 118-123
+src/app/App.tsx
+  s_edd6c3fe2d1f74::t_9187f67064d6d1 20,49,115-118,126,128,185,235,1059-1064,1112-1139,1174,1207-1214,1247,1593,1629,1717,1877-1886,1924,1999
+src/app/components/WorkspaceSurface.tsx
+  s_f9a455e4469229::t_2d637781e9c332 7,26,62,78,93-95,108
+src/modules/agent-list/AgentStateBridge.tsx
+  s_82208da6c8924c::t_42e0e1d8d7e940 1-311
+src/modules/agent-list/AgentsPanel.test.tsx
+  s_f9a455e4469229::t_9c66d4d2ef10d9 1-99
+src/modules/agent-list/AgentsPanel.tsx
+  s_f9a455e4469229::t_a2e13d006e6711 1-545
+src/modules/agent-list/index.ts
+  s_82208da6c8924c::t_5774cf70b18475 1-14
+src/modules/agent-list/lib/activity.test.ts
+  s_f9a455e4469229::t_756c4c270a9e23 1-8,10-22,24-34,37-43,46-55,58-69
+src/modules/agent-list/lib/activity.ts
+  s_f9a455e4469229::t_3c8ac9941e26b1 1-6,8-12,14,17-19,21-36,38-39
+src/modules/agent-list/lib/agentList.test.ts
+  s_f9a455e4469229::t_c601614f67b6e2 1-381
+src/modules/agent-list/lib/agentList.ts
+  s_f9a455e4469229::t_d6ac07a8ea26af 1-343
+src/modules/agent-list/navigation.ts
+  s_f9a455e4469229::t_bdbd666ad1547b 1-69
+src/modules/agent-list/registryStore.test.ts
+  s_edd6c3fe2d1f74::t_89b9d8b6843513 1-59
+src/modules/agent-list/registryStore.ts
+  s_edd6c3fe2d1f74::t_18fbd0ceb1b5e2 1-54
+src/modules/agent-list/useAgentAttention.ts
+  s_f9a455e4469229::t_62d0d3b86cd939 1-26
+src/modules/agents/components/AgentNotificationsBridge.tsx
+  s_f9a455e4469229::t_7757bcac673bbb 1-5,11,81-85,89,91
+src/modules/agents/model/index.ts
+  s_f9a455e4469229::t_97e939cc556335 13
+src/modules/agents/model/reducer.test.ts
+  s_f9a455e4469229::t_66d0a9cabba7c0 507,533-538,541-560,879-950
+src/modules/agents/model/reducer.ts
+  s_f9a455e4469229::t_3824326ea23e85 154-185,191-196,283-291,329,393,404,570,587-596,599
+src/modules/agents/model/types.ts
+  s_f9a455e4469229::t_ec1b6629a98d50 100-101
+src/modules/command-palette/CommandPalette.tsx
+  s_f9a455e4469229::t_ab9cbcbda085df 246-252,318,465-475,517,533,637-641,739-741
+src/modules/command-palette/commands.ts
+  s_f9a455e4469229::t_d28dddd82fe6f0 58,86-90,270-279
+src/modules/command-palette/lib/quickOpen.ts
+  s_f9a455e4469229::t_93a3d33734a171 110-115
+src/modules/command-palette/lib/recentFiles.ts
+  s_f9a455e4469229::t_b5a2e69e0448c7 65-68
+src/modules/control/index.ts
+  s_edd6c3fe2d1f74::t_e014da4c800396 3
+src/modules/control/useMenuToolsSeen.ts
+  s_edd6c3fe2d1f74::t_79296bcd770c78 2-4,7-10,12-21
+src/modules/mobile/agentSessions.ts
+  s_f9a455e4469229::t_c43abf4916377c 1-33
+src/modules/mobile/agentTimeline.ts
+  s_f9a455e4469229::t_1bce35ef3d3877 1-69
+src/modules/mobile/lib/agentSessions.test.ts
+  s_f9a455e4469229::t_c5bc9a6e92ddc8 1-62
+src/modules/mobile/lib/agentSessions.ts
+  s_f9a455e4469229::t_6b4370a5399b29 1-58
+src/modules/mobile/lib/dash.test.ts
+  s_ad871fd9b08574::t_5a9353f40fcbed 1-412
+src/modules/mobile/lib/dash.ts
+  s_f9a455e4469229::t_1bc724728e451f 1-233
+src/modules/mobile/lib/decisions.test.ts
+  s_e2dd75ca12ea7b::t_89e33e05f5a5ff 1-153
+src/modules/mobile/lib/decisions.ts
+  s_e2dd75ca12ea7b::t_d768996bd300fc 1-133
+src/modules/mobile/lib/pageChat.test.ts
+  s_e2dd75ca12ea7b::t_7c2a727e640953 1-122
+src/modules/mobile/lib/pageDials.test.ts
+  s_82208da6c8924c::t_474c047e281785 1-316
+src/modules/mobile/lib/pageOrbit.test.ts
+  s_ad871fd9b08574::t_693b8c551bbe91 1-222
+src/modules/mobile/lib/pageScreen.test.ts
+  s_f9a455e4469229::t_245934dcd2374c 16,18-36,372-511
+src/modules/mobile/lib/paneLayout.ts
+  s_edd6c3fe2d1f74::t_b61a17190385d6 1-42
+src/modules/mobile/lib/protocol.test.ts
+  s_79e2796d89badf::t_17cd89e7f3944b 7,13,68,77,80,84-108,159-166
+src/modules/mobile/lib/protocol.ts
+  s_79e2796d89badf::t_5f4567957e09de 3,7-8,13-14,33-34,36-38,64,79-80,82,92,94,163-175
+src/modules/mobile/lib/push.ts
+  s_f9a455e4469229::t_7f0b24488a7151 8-9
+src/modules/mobile/lib/watch.test.ts
+  s_f9a455e4469229::t_e3a783a179b2f1 1-79
+src/modules/mobile/lib/watch.ts
+  s_f9a455e4469229::t_ba9ed3370689fd 1-101
+src/modules/mobile/phoneDecisions.ts
+  s_e2dd75ca12ea7b::t_906ba3ab2d5723 1-31
+src/modules/mobile/useMobileBridge.ts
+  s_82208da6c8924c::t_2fd087084186c3 1,9-10,14,19,27-31,39,42,48-54,114,117,123-145,152,157-171,174-178,217,225,231-238,261-299,303-318,320,322,324-325,327-334,342,346-358
+src/modules/mobile/watchServer.test.ts
+  s_79e2796d89badf::t_ddb1aa5bdaa504 1-379
+src/modules/mobile/watchServer.ts
+  s_82208da6c8924c::t_c8bba7090b3bf3 1-383
+src/modules/preview/devFramePolicy.test.ts
+  s_f9a455e4469229::t_0f8a084bc2a148 1-3,9-11,13-16,30-34,36-38,41
+src/modules/settings/store.ts
+  s_82208da6c8924c::t_932a39c1eebcf2 173-176,286-287,393-394,564-565,950-957,985-992,1186-1187
+src/modules/shortcuts/shortcutDefaults.test.ts
+  s_f9a455e4469229::t_857caba805c449 41,58-59
+src/modules/shortcuts/shortcutDefaults.ts
+  s_f9a455e4469229::t_da725f1c2d6160 51,67-68,119,136-137
+src/modules/shortcuts/shortcuts.ts
+  s_f9a455e4469229::t_c94aaf6a210927 33,50-51,186-190,275-284
+src/modules/sidebar/SidebarRail.tsx
+  s_f9a455e4469229::t_889197919e48b3 2-7,18-19,29,38-43,58-64,75-90
+src/modules/sidebar/types.ts
+  s_f9a455e4469229::t_65bc2645a54286 1
+src/modules/sidebar/useSidebarPanel.ts
+  s_f9a455e4469229::t_de668232df28dc 47-53
+src/modules/tabs/TabBar.tsx
+  s_edd6c3fe2d1f74::t_9ba751670b5b75 25-27,50,619-622,625-627,629-640,643,650-673,675-691,695-701
+src/modules/tabs/lib/useTabs.ts
+  s_f9a455e4469229::t_043515080bbf75 13,15,1477-1503,1679
+src/modules/terminal/PaneHeader.tsx
+  s_f9a455e4469229::t_4bf18e9067a750 1-391
+src/modules/terminal/PaneTreeView.tsx
+  s_82208da6c8924c::t_8c182002d5aa15 7,10-17,20-34,39,49-58,68-79,89-149,151-199,212-218,220-230,248-257,283-299,316-353,369,372,387,390-394
+src/modules/terminal/PeekView.tsx
+  s_c562303d7f99e0::t_61fa42e14ab0fb 1-116
+src/modules/terminal/SubagentRail.tsx
+  s_f9a455e4469229::t_e92439cdac854e 1-435
+src/modules/terminal/TerminalStack.tsx
+  s_82208da6c8924c::t_25f11c90cfdeaf 1-2,5,9-16,24,38-54,72,76-100,144-152,164-166,220-242,248-263,267-275
+src/modules/terminal/backend/selection.test.ts
+  s_f9a455e4469229::t_3817d301c42499 53-56
+src/modules/terminal/block/lib/history.ts
+  s_f9a455e4469229::t_829fb3b09bc917 8-10
+src/modules/terminal/block/lib/inlineSuggest.ts
+  s_f9a455e4469229::t_404694c1932a27 21-23,113-115
+src/modules/terminal/block/lib/pathComplete.shell.test.ts
+  s_f9a455e4469229::t_9186ae1c81eaa3 38-64
+src/modules/terminal/ghostty/AdaptedGhosttyTerminalModel.ts
+  s_f9a455e4469229::t_99f56f53eded55 23-44,601-734
+src/modules/terminal/ghostty/GhosttyCoreRuntime.test.ts
+  s_f9a455e4469229::t_1158b5573c02be 681-682
+src/modules/terminal/ghostty/GhosttyTerminalModel.ts
+  s_f9a455e4469229::t_1cabd66754612d 1,173-183
+src/modules/terminal/ghostty/core/ResizePromptHold.ts
+  s_f9a455e4469229::t_faac76009b5f6c 105-106
+src/modules/terminal/ghostty/core/styledViewport.test.ts
+  s_82208da6c8924c::t_04ca2f1583329e 1-150
+src/modules/terminal/ghostty/core/styledViewport.ts
+  s_82208da6c8924c::t_c33e0e01f7801b 1-171
+src/modules/terminal/ghostty/core/terminalActions.ts
+  s_f9a455e4469229::t_2e6de2fc517b4b 11
+src/modules/terminal/ghostty/core/terminalLinks.ts
+  s_f9a455e4469229::t_5ac6c029d7a236 256
+src/modules/terminal/ghostty/core/terminalLinksRuntime.test.ts
+  s_f9a455e4469229::t_2847933a664570 34-42,45-47,78-79
+src/modules/terminal/ghostty/gpu/GlyphAtlas.ts
+  s_f9a455e4469229::t_9823564e7ca8b2 187-191,201-205
+src/modules/terminal/ghostty/gpu/GlyphPlacement.test.ts
+  s_f9a455e4469229::t_e88fb772a25739 22-29,38-40,43-45,99-104,113-115,137-139,161-166,176-181,184-194,214-216,219-222,228-230,234-236,251-257,262-270,282-288,355-361,381-386,401-405,414-422,431-435,437-446
+src/modules/terminal/ghostty/gpu/GlyphPlacement.ts
+  s_f9a455e4469229::t_8b8078499aed2b 84-86,276-281
+src/modules/terminal/ghostty/gpu/GlyphRasterizer.symbols.test.ts
+  s_f9a455e4469229::t_3d9f09b0aeaa07 99-101
+src/modules/terminal/ghostty/gpu/ScreenUniform.test.ts
+  s_f9a455e4469229::t_e68655e7fb3b34 310-312,316-318
+src/modules/terminal/ghostty/gpu/TerminalFit.test.ts
+  s_f9a455e4469229::t_ca956b7f98b169 72-75,99-100
+src/modules/terminal/ghostty/gpu/WebGpuTerminalSurface.ts
+  s_f9a455e4469229::t_3af1c1b8be4128 255
+src/modules/terminal/ghostty/input/GhosttyInputController.ts
+  s_f9a455e4469229::t_95f9ea36cd00f0 20,58-59,62-68,81-82,91-98,192,443,488,492-497,501
+src/modules/terminal/ghostty/input/TerminalMouse.ts
+  s_79e2796d89badf::t_e216d2f493cc6a 2,189-192
+src/modules/terminal/ghostty/input/smoothScroll.test.ts
+  s_f9a455e4469229::t_9f5b26fd4607d7 1-90
+src/modules/terminal/ghostty/input/smoothScroll.ts
+  s_f9a455e4469229::t_6456dab71eafaf 1-89
+src/modules/terminal/ghostty/input/terminalWheel.test.ts
+  s_79e2796d89badf::t_95e26c6ed959ef 6-7,10-11,173-255
+src/modules/terminal/ghostty/input/terminalWheel.ts
+  s_79e2796d89badf::t_055b0da23e5972 122-225
+src/modules/terminal/ghostty/search/GhosttySearchController.test.ts
+  s_f9a455e4469229::t_c123cec6ec010e 121-130
+src/modules/terminal/ghostty/search/GhosttySearchController.ts
+  s_f9a455e4469229::t_d2978604435fbc 80-84
+src/modules/terminal/ghostty/styledScreen.test.ts
+  s_e2dd75ca12ea7b::t_3ba6e1ce3c46c6 1-137
+src/modules/terminal/ghostty/useGhosttyTerminalSession.ts
+  s_79e2796d89badf::t_4e55cf62be8370 1,75-79,413-430,490-520,1076
+src/modules/terminal/ghostty/webgl/WebGlCellRenderer.test.ts
+  s_f9a455e4469229::t_1166dbced8bc81 150-152
+src/modules/terminal/ghostty/webgl/WebGlGlyphAtlas.test.ts
+  s_f9a455e4469229::t_e6805e91f51f21 163-166
+src/modules/terminal/ghostty/webgl/WebGlGlyphAtlas.ts
+  s_f9a455e4469229::t_eb2ba7c1d1040c 223-225,330-333
+src/modules/terminal/ghostty/webgl/WebGlTerminalSurface.ts
+  s_f9a455e4469229::t_f82702a68df6f9 197
+src/modules/terminal/index.ts
+  s_f9a455e4469229::t_70c36a5f7a962a 33-35
+src/modules/terminal/lib/agentActivity.test.ts
+  s_edd6c3fe2d1f74::t_00278e5e0ea262 59
+src/modules/terminal/lib/paneGap.test.ts
+  s_82208da6c8924c::t_50c90519a8ad00 1-80
+src/modules/terminal/lib/paneGap.ts
+  s_82208da6c8924c::t_3fbae384a0c9b5 1-65
+src/modules/terminal/lib/paneMove.test.ts
+  s_f9a455e4469229::t_5bafb7d6fbbd21 1-93
+src/modules/terminal/lib/paneZoom.test.ts
+  s_f9a455e4469229::t_7183a394d455df 1-38
+src/modules/terminal/lib/paneZoom.ts
+  s_f9a455e4469229::t_7e2b88e464888b 1-36
+src/modules/terminal/lib/panes.ts
+  s_f9a455e4469229::t_67e64c622cb659 297-373
+src/modules/terminal/lib/peek.ts
+  s_f9a455e4469229::t_203366c486dbf9 1-15
+src/modules/terminal/lib/pty-bridge.test.ts
+  s_edd6c3fe2d1f74::t_0d8cdf3b67e47b 119,146
+src/modules/terminal/lib/quoteShellPath.test.ts
+  s_f9a455e4469229::t_f40caa0be7237a 59-61,94-117
+src/modules/terminal/lib/subagentRail.test.ts
+  s_f9a455e4469229::t_a72f825e28a3a6 1-60
+src/modules/terminal/lib/subagentRail.ts
+  s_f9a455e4469229::t_4a61830aee4574 1-162
+src/modules/terminal/lib/terminalResizeSync.test.ts
+  s_f9a455e4469229::t_6d6f98b478cc63 48-51
+src/modules/terminal/lib/terminalSessionApi.ts
+  s_79e2796d89badf::t_a2abfd89bf4267 10,12,15,19,71-96
+src/modules/terminal/lib/useSubagentFeed.ts
+  s_f9a455e4469229::t_11afadfda696e2 1-89
+src/modules/theme/themes/atom-one-dark.ts
+  s_82208da6c8924c::t_9c5dca3498b155 1-66
+src/modules/theme/themes/caffeine.ts
+  s_f9a455e4469229::t_6824ec94f919cb 44-59,98-113
+src/modules/theme/themes/catppuccin.ts
+  s_f9a455e4469229::t_558c9e53c0b8da 43-58,96-111
+src/modules/theme/themes/claude.ts
+  s_f9a455e4469229::t_b3e407d7255dcb 44-59,98-113
+src/modules/theme/themes/dracula.ts
+  s_f9a455e4469229::t_b42e8776c1d46c 43-58
+src/modules/theme/themes/everforest.ts
+  s_f9a455e4469229::t_c5817175fac22f 43-58,96-111
+src/modules/theme/themes/graphite.ts
+  s_f9a455e4469229::t_36cc513c6b376b 1-120
+src/modules/theme/themes/gruvbox.ts
+  s_f9a455e4469229::t_f295e357083f7b 43-58,96-111
+src/modules/theme/themes/herdr.test.ts
+  s_82208da6c8924c::t_c9b7b1296b27d8 1-66
+src/modules/theme/themes/index.ts
+  s_82208da6c8924c::t_d3beec72514929 2,8,10,13,25-28
+src/modules/theme/themes/ink.ts
+  s_82208da6c8924c::t_a4e44ee415b8b1 1-66
+src/modules/theme/themes/kanagawa-dragon.ts
+  s_f9a455e4469229::t_caafe83b6024a0 43-58
+src/modules/theme/themes/kanagawa.ts
+  s_f9a455e4469229::t_d8c401a68f5a6d 43-58,96-111
+src/modules/theme/themes/moss.ts
+  s_82208da6c8924c::t_fb5d6c6d259524 1-66
+src/modules/theme/themes/nord.ts
+  s_f9a455e4469229::t_84dd597a3bfc75 4-19
+src/modules/theme/themes/rose-pine.ts
+  s_f9a455e4469229::t_2cf55961798afe 43-58,96-111
+src/modules/theme/themes/sage.ts
+  s_f9a455e4469229::t_a839af3a74122a 44-59,98-113
+src/modules/theme/themes/solarized.ts
+  s_f9a455e4469229::t_24fc61825d372c 43-58,96-111
+src/modules/theme/themes/tide.ts
+  s_f9a455e4469229::t_d907dbcadc40c1 44-59,98-113
+src/modules/theme/themes/tokyo-night.ts
+  s_f9a455e4469229::t_441a2dd751c05c 43-58
+src/modules/theme/themes/xcode.ts
+  s_f9a455e4469229::t_44e81d2edce34c 44-59,98-113
+src/settings/sections/ForkSection.tsx
+  s_82208da6c8924c::t_19323cebb190cc 9,16-19,46-47,99-117,166-217
+src-tauri/src/modules/mobile/page/chat.js
+  s_e2dd75ca12ea7b::t_56cb255f60c0ed 1-117
+src/modules/agent-list/marksStore.ts
+  s_c34a506ce4b5c2::t_f0b0ac57d46190 1-59
+src/modules/mobile/lib/pagePanes.test.ts
+  s_86550d1584f9d1::t_05875cd74c188b 1-157
+src/modules/mobile/lib/paneLayout.test.ts
+  s_86550d1584f9d1::t_109cc699e9caec 1-54
+src/modules/tabs/lib/tabAgentStatus.test.ts
+  s_edd6c3fe2d1f74::t_e94607b70b3d88 1-6,8-14,16-20,22-33,36-44,47-57,59-64,66-72,75-86
+src/modules/tabs/lib/tabAgentStatus.ts
+  s_edd6c3fe2d1f74::t_6fdb0fd7f5bfe1 1,3,5-16,18,21-32,34-36,38-49
+src/modules/terminal/lib/paneDrag.ts
+  s_f9a455e4469229::t_f87746e63590dd 1-52
+src/styles/globals.css
+  s_82208da6c8924c::t_ca247680a0e7c4 219-239,402-432,652-672
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.18",
+  "base_commit_sha": "5988b6ec168c67fd4e99b53895109b84ad93a14d",
+  "prompts": {},
+  "sessions": {
+    "s_79e2796d89badf": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1129767c-2db6-4f23-8dbb-516ad9652430",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "zakir-gadilov <zakir.gadilov.ext@socialnative.com>"
+    },
+    "s_82208da6c8924c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "37d2dd05-63ac-44e3-ac6f-5305f1d72efc",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "zakir-gadilov <zakir.gadilov.ext@socialnative.com>"
+    },
+    "s_86550d1584f9d1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-aaa14de7ebeb60aff",
+        "model": "unknown"
+      },
+      "human_author": "zakir-gadilov <zakir.gadilov.ext@socialnative.com>"
+    },
+    "s_893fe92e24b571": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "596088f7-3018-433f-8887-08ceae1e4ff4",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "zakir-gadilov <zakir.gadilov.ext@socialnative.com>"
+    },
+    "s_ad871fd9b08574": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "cb5a446f-aa6f-493a-9017-4e49a957c74e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "zakir-gadilov <zakir.gadilov.ext@socialnative.com>"
+    },
+    "s_c34a506ce4b5c2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "755bb9bc-52d1-4164-b510-7f2a46943ea8",
+        "model": "unknown"
+      },
+      "human_author": "zakir-gadilov <zakir.gadilov.ext@socialnative.com>"
+    },
+    "s_c562303d7f99e0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "401c947c-0220-47df-9512-ef1919a36ab7",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "zakir-gadilov <zakir.gadilov.ext@socialnative.com>"
+    },
+    "s_e2dd75ca12ea7b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "aec256f6-353f-44f4-837b-f467aa6df8be",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "zakir-gadilov <zakir.gadilov.ext@socialnative.com>"
+    },
+    "s_edd6c3fe2d1f74": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3f97bd9a-2260-433a-894f-7697046f7ce3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "zakir-gadilov <zakir.gadilov.ext@socialnative.com>"
+    },
+    "s_f9a455e4469229": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "239192ef-204c-4270-8e3b-c26dcf96a4bf",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "zakir-gadilov <zakir.gadilov.ext@socialnative.com>"
+    }
+  }
+}
