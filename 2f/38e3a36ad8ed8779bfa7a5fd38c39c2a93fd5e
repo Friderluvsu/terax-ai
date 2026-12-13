@@ -1,0 +1,235 @@
+.size-limit.mjs
+  s_82208da6c8924c::t_2110af305f1de7 19,29
+FORK.md
+  s_82208da6c8924c::t_2d05daf48cb76a 18
+TERAX.md
+  s_aace69e637de6a::t_ef8f22cb65ea0d 370,424,427
+src-tauri/src/lib.rs
+  s_82208da6c8924c::t_9b316544645d57 431
+src-tauri/src/modules/mobile/alarm.rs
+  s_82208da6c8924c::t_5b051f98134fa6 6-8,11-12,32-39,103-104,106,128-133,154-155,158-169,177,179-180,182,218-225
+src-tauri/src/modules/mobile/dedupe.rs
+  s_82208da6c8924c::t_c320330fcea8c9 1-269
+src-tauri/src/modules/mobile/http.rs
+  s_82208da6c8924c::t_178c8590972c84 1-3,33-34,44,49-95,158,178,192,217,311-376
+src-tauri/src/modules/mobile/interop_harness.cjs
+  s_82208da6c8924c::t_f57794f0a11080 28-36,39-43,47-53
+src-tauri/src/modules/mobile/mod.rs
+  s_82208da6c8924c::t_9387e626703fd3 9,15,44-46,50-54,145-148,173-176,179-181,191,234-235,270-284,305-367,391,416-417,434-438,440,451,631-638,650,658,668-671,686,779,781-788,790,832-836,843-845,850,852-863,889,904-911,913,918-931,951-956,958,1016,1073-1099,1108-1135,1139,1143-1238,1245,1250-1253,1266,1279-1293,1299,1302-1308,1336-1337,1340-1348,1352,1357,1360,1366-1377,1379-1381,1402-1408,1423,1437,1439-1450,1461-1506,1588,1596,1610-1611,1615-1618,1620-1644,1647,1650,1652-1653,1655-1856,1860-2070
+src-tauri/src/modules/mobile/page/app.css
+  s_aace69e637de6a::t_faf85abe1741c5 367-437,711-747,782
+src-tauri/src/modules/mobile/page/app.js
+  s_aace69e637de6a::t_0d9ef9a44b3baf 126-127,137,179-183,205,217,254-255,286,290-407,411-443,462-479,485-491,497-502,516,521-526,543-544,551,577,581,873,898-899,927,1157-1160,1176-1178,1180-1181,1183-1197,1199-1209,1212-1213,1228,1234-1402,1412-1414,1419,1424,1468,1605,1642-1644,1658-1668,1687,1699,1770-1771,1834-1835,1837,1840-1845,1847,1849,1852-1855,1869-1952,1955-1956,1958-1964,2267-2268,2325-2326,2328-2346,2390,2409-2417,2442-2453,2508-2509,2511,2517-2518,2520-2524,2527-2529,2531-2533,2553-2559,2563-2564,2568-2578,2755,2760,2895-2897,2900-2901,2923-2926,2929,2932,3377,3379,3473-3476,3481,3483-3484,3489,3564,3566,3568-3569,3572,3595,3597-3599,3601,3733-3742,3767-3770,3790
+src-tauri/src/modules/mobile/page/crypto.js
+  s_82208da6c8924c::t_05f4997d935b84 60-62,65-71,76,96-97,101-103,108-111,114,116-125
+src-tauri/src/modules/mobile/page/index.html
+  s_aace69e637de6a::t_a6fc145ab1c619 140,174-177,197
+src-tauri/src/modules/mobile/page/screen.js
+  s_aace69e637de6a::t_d4ac8603cefcc3 2-4,12-13,403-801
+src-tauri/src/modules/mobile/page/sw.js
+  s_82208da6c8924c::t_cb6ea94e8ec0ac 16-18,26-27,30-31,35-40,43,46-47,50
+src-tauri/src/modules/mobile/pairing.rs
+  s_82208da6c8924c::t_3f77a77f81c947 10,28-35,43-45,48-59,63-64,74-130,148-169,191-192,200-203,225-234,236-264,266-275,279,285,297,301,316-328,363-368,385-394,452-463,471-475,478-493,500,523-524,529-603,607-621,688-689,696-706,712-715,720,755,762,764-769,777-781,783-787,938-1179,1234-1289,1345,1357-1367,1389
+src-tauri/src/modules/mobile/process.rs
+  s_82208da6c8924c::t_dec5deef34fc95 5,24-58,60,63,65,67-68,70-125,161,175-192,232-243,247-259,270-380,391-393
+src-tauri/src/modules/mobile/push.rs
+  s_82208da6c8924c::t_67925428afbe0a 4-10,12-13,15,17,20,23-25,27-32,34-40,46-47,59-70,152-199,203-206,208-212,216-304,308-336,346-349,352-360,365,380,382,386-498,507-519,522,524-526,528-538,540-542,545-554,556-561,563-573,575,577-579,586-589,593-637,639-640,643-649,654-682,687,697,700-894,897,924-925,936,940-951,954,973,976-986,995-1000,1006-1007,1011-1863,1869,1871,1874,1877,1932,1940,1953,1956
+src-tauri/src/modules/mobile/tmux.rs
+  s_82208da6c8924c::t_5a3aaec4fec90f 1-959
+src-tauri/src/modules/pty/scripts/zshrc.test.py
+  s_82208da6c8924c::t_13d233976d5b58 213-230,247-251
+src-tauri/src/modules/pty/scripts/zshrc.zsh
+  s_82208da6c8924c::t_af4698d0bef773 181-188,192,235-239
+src-tauri/src/modules/pty/shell_init.rs
+  s_82208da6c8924c::t_c71f4bbcf03952 398-399,443-448,454,644,648-659,668
+src/app/App.tsx
+  s_82208da6c8924c::t_d5aa0cf46368cb 82,125,129,974-975,989-994,1063-1064,1073,1094,1101-1105,1193-1200,1339-1341,1955,1984
+src/app/components/WorkspaceSurface.tsx
+  s_82208da6c8924c::t_1c4b6972510a41 37,74,149
+src/modules/agent-list/AgentStateBridge.test.ts
+  s_82208da6c8924c::t_6775a8b7e78c96 1-267
+src/modules/agent-list/AgentStateBridge.tsx
+  s_82208da6c8924c::t_32c816c1bca700 4-6,13,16,19-24,29-30,36-38,41-45,47,74,76-78,116,155-156,159-168,180-181,183-195,197-198,201-207,216,252-416,448-469,489,491,494,496-497,499,501,503-519,521,525-527,530-531
+src/modules/agent-list/AgentsPanel.tsx
+  s_82208da6c8924c::t_432db09a78f46a 124,129-133,163,171-172,228,247,258,298,395,404,411-412
+src/modules/agent-list/lib/activity.test.ts
+  s_82208da6c8924c::t_c55d390d1c1255 8-9,74-128
+src/modules/agent-list/lib/activity.ts
+  s_82208da6c8924c::t_2a2df885919ed0 1-2,44-78
+src/modules/agent-list/lib/subagentLiveness.test.ts
+  s_82208da6c8924c::t_339660ebda5149 1-45
+src/modules/agent-list/registryStore.test.ts
+  s_82208da6c8924c::t_c5cc77afd9ee7d 4-8,64-82
+src/modules/agent-list/registryStore.ts
+  s_82208da6c8924c::t_be11f5a6d37c36 55-73
+src/modules/agents/components/AgentNotificationsBridge.tsx
+  s_82208da6c8924c::t_8cedb8c04d2ea9 7,93
+src/modules/agents/model/index.ts
+  s_82208da6c8924c::t_3ab3dd137d7635 10-11,13,16-17
+src/modules/agents/model/reducer.test.ts
+  s_82208da6c8924c::t_e2f2da271d9c37 2-9,957-1171
+src/modules/agents/model/reducer.ts
+  s_82208da6c8924c::t_5792e04c7177af 12,25-33,164-290,429-443,524-525,742-743,747-750
+src/modules/agents/model/types.ts
+  s_82208da6c8924c::t_4ecc485426eb98 102-105,115-118
+src/modules/editor/EditorPane.tsx
+  s_82208da6c8924c::t_492a6190a17b62 455-462,464,467,749-769,830
+src/modules/editor/lib/languageResolver.test.ts
+  s_82208da6c8924c::t_5b70921fac6151 1-5,12-16,32,93,145,161
+src/modules/markdown/MarkdownPreviewPane.tsx
+  s_82208da6c8924c::t_f63b05caca6b0d 5,7-12,24-25,34,95,104-107,113,118,127-130,136-143,146-160,164-183
+src/modules/markdown/MarkdownStack.tsx
+  s_82208da6c8924c::t_aab24fb480104e 10,21-26,52
+src/modules/markdown/lib/assetPath.test.ts
+  s_82208da6c8924c::t_a988ecd6ed3e76 7,9,86-96,108-116,138-147,161-163,185-277
+src/modules/markdown/lib/assetPath.ts
+  s_82208da6c8924c::t_05b744230bbc94 119-131,148-232
+src/modules/mobile/MobileAccessButton.tsx
+  s_82208da6c8924c::t_6f2a53a5c0b072 15,27,30-31,33,35,39,41-44,48-53,61-62,70-71,82
+src/modules/mobile/MobileAccessPanel.tsx
+  s_82208da6c8924c::t_c81f27860d6ad9 8-13,49-51,97,198-226
+src/modules/mobile/agentSessions.test.ts
+  s_82208da6c8924c::t_5773cb9ca9ce6d 1-61
+src/modules/mobile/agentSessions.ts
+  s_82208da6c8924c::t_5753b71c8461c5 6,11-15,17-19,22-24,28-29,32,37,43-50
+src/modules/mobile/agentTimeline.ts
+  s_82208da6c8924c::t_78df20fe7de4a2 2,7,33,36,63
+src/modules/mobile/lib/agentSessions.test.ts
+  s_82208da6c8924c::t_dc778a3221e978 62-82
+src/modules/mobile/lib/agentSessions.ts
+  s_82208da6c8924c::t_6db47f108a0c09 26-27,33,36-43,45,51
+src/modules/mobile/lib/dash.test.ts
+  s_82208da6c8924c::t_7664d2ee43224c 9,40-67
+src/modules/mobile/lib/dash.ts
+  s_82208da6c8924c::t_bb83323e729e76 51-75
+src/modules/mobile/lib/labels.test.ts
+  s_82208da6c8924c::t_fb918493c26ace 2-8,39-121
+src/modules/mobile/lib/labels.ts
+  s_82208da6c8924c::t_27331ad10ef443 1-2,25-49
+src/modules/mobile/lib/pageGuards.test.ts
+  s_aace69e637de6a::t_7258a7783f6226 1-878
+src/modules/mobile/lib/pageScreen.test.ts
+  s_aace69e637de6a::t_a3b1149516ab5c 212-215
+src/modules/mobile/lib/pageServiceWorker.test.ts
+  s_82208da6c8924c::t_6c283198998102 1-119
+src/modules/mobile/lib/protocol.test.ts
+  s_82208da6c8924c::t_4f99575f6f6d80 2,10,246-267
+src/modules/mobile/lib/protocol.ts
+  s_82208da6c8924c::t_5f57a3a482b4a4 41-60
+src/modules/mobile/lib/push.test.ts
+  s_82208da6c8924c::t_9c445572d9407b 6-12,30,35-45
+src/modules/mobile/lib/push.ts
+  s_82208da6c8924c::t_372a4c8d45432c 10-14,17-26
+src/modules/mobile/lib/send.test.ts
+  s_82208da6c8924c::t_d7955258eef71c 1-43
+src/modules/mobile/lib/send.ts
+  s_82208da6c8924c::t_fc047e48d73894 1-31
+src/modules/mobile/lib/status.ts
+  s_82208da6c8924c::t_00ab9cf035e990 12-15,19-31,50-51,64-78
+src/modules/mobile/useMobileBridge.ts
+  s_82208da6c8924c::t_32d59fdde9c039 2,19,33,40,43,62-67,110-115,223-224,315-320,328,330-337,343,352,361
+src/modules/mobile/watchServer.test.ts
+  s_82208da6c8924c::t_bc29dae9c9c87c 9,11,29,67,110-111,362-491
+src/modules/mobile/watchServer.ts
+  s_82208da6c8924c::t_22cc9ce38a43f1 35-39,52-53,71-84,137-138,187-188,260-278,283,285,292,301-306,308-316,318,322-326,331-332,335-339,342,354-361,373,391-393,395,415-429,446,452-453,456
+src/modules/orchestra/board/BoardView.tsx
+  s_82208da6c8924c::t_e402fcdeb2dc3b 2,397-400,419
+src/modules/shortcuts/index.ts
+  s_82208da6c8924c::t_d4b6ece99b3437 15
+src/modules/shortcuts/lib/shortcutScope.test.ts
+  s_82208da6c8924c::t_51d2de2b369090 3,72-97
+src/modules/shortcuts/lib/shortcutScope.ts
+  s_82208da6c8924c::t_271192092cf28f 36-48
+src/modules/statusbar/CwdBreadcrumb.tsx
+  s_82208da6c8924c::t_45cccc67368560 31-32,48-54,93,95
+src/modules/statusbar/StatusBar.tsx
+  s_82208da6c8924c::t_a9231b108d2bf7 27,44,66-72
+src/modules/tabs/NewTabMenu.tsx
+  s_82208da6c8924c::t_af29a048a15253 92
+src/modules/tabs/TabBar.tsx
+  s_82208da6c8924c::t_18fdae191d8c72 213-214,218,220-228,230-255,257-262,264-289,291-293,295-320,322-355,357-367,370-380,382-406,408-416,418-427,429-459,461-476,478-487,489,491-516,518,520-525,527-584,586-598,600-611
+src/modules/terminal/PaneHeader.tsx
+  s_82208da6c8924c::t_2f4a4db7883e77 14,17,20,240,242-247,260-262,269-274,313-315,345-374
+src/modules/terminal/TerminalStack.tsx
+  s_82208da6c8924c::t_1e3b3ecf28d3ea 16,78,84,128-133,137-138
+src/modules/terminal/ghostty/AdaptedGhosttyGpu.test.ts
+  s_82208da6c8924c::t_38b713a4078a17 980
+src/modules/terminal/ghostty/input/terminalInputEncoding.test.ts
+  s_82208da6c8924c::t_1717c08aff59fa 4,71-97
+src/modules/terminal/ghostty/input/terminalInputEncoding.ts
+  s_82208da6c8924c::t_61976a6df3d971 25-34
+src/modules/terminal/ghostty/useGhosttyTerminalSession.ts
+  s_82208da6c8924c::t_4673709148c5d1 477-480
+src/modules/terminal/index.ts
+  s_82208da6c8924c::t_189a304cd73152 35-40
+src/modules/terminal/lib/boardTiles.ts
+  s_82208da6c8924c::t_5b18c458ba8ea2 1-21
+src/modules/terminal/lib/leafGeometry.test.ts
+  s_82208da6c8924c::t_337d8ca4a845dc 37-49
+src/modules/terminal/lib/leafGeometry.ts
+  s_82208da6c8924c::t_bbe980a060ac86 47-49
+src/modules/terminal/lib/paneDrag.test.ts
+  s_82208da6c8924c::t_106fa2b7a7a670 1-29
+src/modules/terminal/lib/paneDrag.ts
+  s_82208da6c8924c::t_8276c7e469e55a 53-72
+src/modules/terminal/lib/paneZoom.test.ts
+  s_82208da6c8924c::t_1451460e8980d4 2-7,11-12,17-41,53,62-70
+src/modules/terminal/lib/paneZoom.ts
+  s_82208da6c8924c::t_94a778960e6e26 3-7,11,14,18-19,25-42,44-45,47-48,56-62,65-69
+src/modules/terminal/lib/peek.test.ts
+  s_82208da6c8924c::t_727750270e98e1 1-119
+src/modules/terminal/lib/peek.ts
+  s_82208da6c8924c::t_f8a41e41c0b30e 1,3-4,19-77
+src/modules/terminal/lib/subagentRail.test.ts
+  s_82208da6c8924c::t_0ba4fe1876b821 9-10,63-90
+src/modules/terminal/lib/subagentRail.ts
+  s_82208da6c8924c::t_2705e92966c0ec 104-131,144,181-189
+src/modules/terminal/lib/terminalSessionApi.test.ts
+  s_82208da6c8924c::t_5906435ace2e61 12,21,53-66
+src/modules/terminal/lib/terminalSessionApi.ts
+  s_82208da6c8924c::t_fcad70a4d6141f 19,31,54-56,63-81
+src/settings/SettingsApp.tsx
+  s_82208da6c8924c::t_8f8fccc6c5d698 102-106,115-119
+src/settings/main.tsx
+  s_82208da6c8924c::t_5cce33b7904369 13-20,25
+src-tauri/src/modules/agent_chat.rs
+  s_6dde9400c33adf::t_3ce7316806f68e 164-202,232-234,240,255-276,1052-1101,1145-1221
+src-tauri/src/modules/agent_events.rs
+  s_6dde9400c33adf::t_cb90241400f7ca 416-417,421,872-927,1679-1693
+src/modules/agent-list/lib/subagentLiveness.ts
+  s_6dde9400c33adf::t_bab1c6249d32d0 1-57
+src/modules/markdown/MarkdownLink.tsx
+  s_82208da6c8924c::t_5ec262c2da57e0 2,8-10,19-20,23-36
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.18",
+  "base_commit_sha": "2f38e3a36ad8ed8779bfa7a5fd38c39c2a93fd5e",
+  "prompts": {},
+  "sessions": {
+    "s_6dde9400c33adf": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-aee58eb84951e7b1c",
+        "model": "unknown"
+      },
+      "human_author": "zakir-gadilov <zakir.gadilov.ext@socialnative.com>"
+    },
+    "s_82208da6c8924c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "37d2dd05-63ac-44e3-ac6f-5305f1d72efc",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "zakir-gadilov <zakir.gadilov.ext@socialnative.com>"
+    },
+    "s_aace69e637de6a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0dea998f-7d2f-4f55-92a2-f2204a4a660c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "zakir-gadilov <zakir.gadilov.ext@socialnative.com>"
+    }
+  }
+}
