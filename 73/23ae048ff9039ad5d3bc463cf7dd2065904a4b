@@ -1,0 +1,63 @@
+TERAX.md
+  s_aace69e637de6a::t_19622a9e439c58 370,424,427-428
+src-tauri/src/modules/agent_chat.rs
+  s_aace69e637de6a::t_f362ed15c8c8ab 64-77,81,109,111,113-115,303-310,334-367,375,456-569,612-634,656,684,698-700,816-869,1165,1167-1184,1599-1821,2043,2047-2051
+src-tauri/src/modules/agent_events.rs
+  s_aace69e637de6a::t_c76884ebfda746 979-981,990-993
+src-tauri/src/modules/mobile/mod.rs
+  s_aace69e637de6a::t_5bc04dc1c8a6ca 502-534,579,581-582,590
+src-tauri/src/modules/mobile/page/app.css
+  s_aace69e637de6a::t_244f16785b37a1 729-738,740,748-749,993-1002,1099,1102-1103,1115-1129,1192-1195,1257-1267
+src-tauri/src/modules/mobile/page/app.js
+  s_aace69e637de6a::t_02e916a53893fc 69-71,102-104,111-112,205-208,2776,2827,2842-2858,2978-2979,2985-2987,2990-2998,3000-3011,3015-3079,3090-3091,3113-3114,3252-3254,3268,3305-3306,3317-3318,3331,3337-3352,3739,3765,3779,3795-3817,3837-3858
+src-tauri/src/modules/mobile/page/dials.js
+  s_aace69e637de6a::t_b256450c68b4a1 17,25,27,30-31,47,52-54,177,179,319-370,412,437,488-489,537-539,542-549,778-781,864,879,935-941,943,953-960,967-968,999-1001,1006-1054
+src-tauri/src/modules/mobile/page/index.html
+  s_aace69e637de6a::t_33afeccb08b3e8 57-65
+src-tauri/src/modules/mobile/page/orbit.js
+  s_aace69e637de6a::t_90bca1e4d535db 288-292,390-391,398,417,425-427
+src-tauri/src/modules/mobile/page/screen.js
+  s_aace69e637de6a::t_17f8e3019e3441 759-803,845
+src-tauri/src/modules/mobile/tunnel.rs
+  s_aace69e637de6a::t_869b21f9ab3d7b 2,5,74-335,340-402
+src/modules/agent-list/AgentStateBridge.test.ts
+  s_aace69e637de6a::t_394e09255b787b 13
+src/modules/agent-list/AgentStateBridge.tsx
+  s_aace69e637de6a::t_78527989d43f14 13,452
+src/modules/mobile/MobileAccessPanel.tsx
+  s_aace69e637de6a::t_71f47720f16b07 149-152,258-262
+src/modules/mobile/lib/dash.test.ts
+  s_aace69e637de6a::t_b5cce1f0574bcf 296-299,310-313,334-338,351-352,363-368,447-450
+src/modules/mobile/lib/dash.ts
+  s_aace69e637de6a::t_1ab79a865f1d6a 159-166,169-186,200-201,264-274
+src/modules/mobile/lib/pageDials.test.ts
+  s_aace69e637de6a::t_ecf4af4214a92f 93-95,194
+src/modules/mobile/lib/pageGuards.test.ts
+  s_aace69e637de6a::t_e2eba1c0d2df83 140-151,882-954
+src/modules/mobile/watchServer.test.ts
+  s_aace69e637de6a::t_49b7a33a45654b 288-296,320-321,344-350
+src/modules/mobile/watchServer.ts
+  s_aace69e637de6a::t_ff54776e952cfe 11,87-92,184-191
+src/modules/terminal/index.ts
+  s_aace69e637de6a::t_39bbeab880949f 37
+src/modules/terminal/lib/peek.test.ts
+  s_aace69e637de6a::t_a88c4bec208442 4,42,54-65,69,73,75,79,87-88,93,98
+src/modules/terminal/lib/peek.ts
+  s_aace69e637de6a::t_b8ebf021ec8647 45-49,51,66-67
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.18",
+  "base_commit_sha": "7323ae048ff9039ad5d3bc463cf7dd2065904a4b",
+  "prompts": {},
+  "sessions": {
+    "s_aace69e637de6a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0dea998f-7d2f-4f55-92a2-f2204a4a660c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "zakir-gadilov <zakir.gadilov.ext@socialnative.com>"
+    }
+  }
+}
