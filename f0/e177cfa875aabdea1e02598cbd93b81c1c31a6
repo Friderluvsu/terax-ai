@@ -1,0 +1,135 @@
+.size-limit.mjs
+  s_96e2a3a733cb04::t_681ecff97d6c00 19
+FORK.md
+  s_96e2a3a733cb04::t_e1382f93f534d6 18
+TERAX.md
+  s_aace69e637de6a::t_744e0ec8e32c4c 370,409,428
+src-tauri/src/lib.rs
+  s_aace69e637de6a::t_7023f2df2d506b 256-263,273,439,447-452
+src-tauri/src/modules/agent_chat.rs
+  s_96e2a3a733cb04::t_56e9a02c271a53 39-41,331,380-381,391-392,582-584,606-619,1406-1407,1856-1859,2338-2379
+src-tauri/src/modules/mobile/http.rs
+  s_96e2a3a733cb04::t_eae3c02ca78e5c 215,231-260,267,269,274-275,281,435-471
+src-tauri/src/modules/mobile/live_tests.rs
+  s_aace69e637de6a::t_9e628e5e83738c 1-211
+src-tauri/src/modules/mobile/mod.rs
+  s_aace69e637de6a::t_9c4084516e9aba 3-7,13-14,16,20-22,33,40,43-44,115-126,128-129,142-149,154,157-176,191-192,231-234,314-326,340-349,354-362,477,483-545,559-563,590-594,606-608,646,649,651-653,655,658-666,668,678-726,731,733,799-810,816-818,842-843,849-874,880,927-948,1017-1331,1335-1337,1340,1345-1353,1445-1446,1472-1479,1484-1485,1491,1495-1496,1500,1503,1510-1540,1548-1554,1607-1693,1889-1891,1958-1961,2026-2118,2178,2187,2267-2310,2410-2463,2981-3180
+src-tauri/src/modules/mobile/notify.rs
+  s_96e2a3a733cb04::t_50136887c67fd2 1-623
+src-tauri/src/modules/mobile/page/app.css
+  s_aace69e637de6a::t_f5a80b9a9efd79 110-111,377-378,380,420,439-442,473-479,527-578,673-685,731-749,775-776,791-792,794,796,813,819,850-855,880-891,953-1147,1150-1156
+src-tauri/src/modules/mobile/page/app.js
+  s_aace69e637de6a::t_23d5dc7c5a76d9 12-13,41,136-137,145,149-156,188-189,193-223,250,253,267,295-298,302-303,362-365,380,382,384-385,388,397-400,406,413,416-417,682,698,909-916,921,998,1001-1005,1007-1008,1084,1086-1102,1225-1226,1228-1235,1252-1254,1264,1272,1284,1288-1290,1305-1306,1325-1326,1372,1501,1506,1575-1607,1613,1642-1662,1664-1679,1682-1693,1695-1703,1705,1707-1721,1723-1752,1757,1760,1767,1769,1774-1793,1795,1893,1898-1900,1906,1944,2151-2153,2159-2293,2296-2299,2307,2313-2317,2319-2326,2357,2370,2469-2470,2536,2538-2540,2549-2552,2554,2556-2560,2562-2587,2592,2619,2645-2678,2680,2695-2721,2724-2725,2727-2742,2873-2877,2889,2896-2976,3100-3101,3103-3109,3112-3113,3118,3121-3140,3205,3307-3308,3364-3365,3420,3543,3546,3782-3795,3799-3803,3847,3973,4042,4045,4364-4365,4498-4499,4509,4511-4527,4529-4532,4546-4548,4553,4559,4565-4577,4579,4582,4584,4587
+src-tauri/src/modules/mobile/page/chat.js
+  s_96e2a3a733cb04::t_80443681cf59ca 116-226
+src-tauri/src/modules/mobile/page/dials.js
+  s_aace69e637de6a::t_f48751b5c1c72a 24,26,37,119-121,124,129,407,625,796-798,804-806,809,812,815-822,825-830,839,843-846,849
+src-tauri/src/modules/mobile/page/fonts/OFL.txt
+  s_96e2a3a733cb04::t_ffacedd2a70ccd 1-93
+src-tauri/src/modules/mobile/page/index.html
+  s_aace69e637de6a::t_e994f775d3c138 35,141,161-164,174-199,204-207,212-229
+src-tauri/src/modules/mobile/page/orbit.js
+  s_96e2a3a733cb04::t_d1fee4abad5659 19-20,507-509,516-528,530
+src-tauri/src/modules/mobile/page/screen.js
+  s_96e2a3a733cb04::t_c7ad59632d2614 131,175-176,503-506,818-1128,1161-1171
+src-tauri/src/modules/mobile/pairing.rs
+  s_96e2a3a733cb04::t_11bc5c6ec3d693 18-19,62-69,81,209-210,309-310,320-341,344,347-363,365-379,383,419-422,427,466-469,675-680,698,1467-1532
+src-tauri/src/modules/mobile/quick.rs
+  s_96e2a3a733cb04::t_87205247c2c88b 1-287
+src-tauri/src/modules/mobile/relay.rs
+  s_aace69e637de6a::t_51b95267b75a1f 1-664
+src-tauri/src/modules/mobile/telegram.rs
+  s_96e2a3a733cb04::t_3f20e8207f00fb 1-617
+src-tauri/src/modules/mobile/tunnel.rs
+  s_96e2a3a733cb04::t_1a6c6bccd5f4df 2-3,9-13,27-42,45-138,140,142-221,451-496,500-503,506,511,538-549,554,667-837
+src/modules/mobile/MobileAccessButton.tsx
+  s_96e2a3a733cb04::t_64d7a94bc93212 18,20,27,33,35,41,43,80-83
+src/modules/mobile/MobileAccessPanel.test.tsx
+  s_96e2a3a733cb04::t_0d5e9fc25ef539 1-224
+src/modules/mobile/MobileAccessPanel.tsx
+  s_96e2a3a733cb04::t_1c1793d8dde894 4-10,12-18,21-30,37-41,50-106,127-145,151-152,167-182,197-203,207-212,216,221-223,226,228-231,235-251,254-269,282-293,297-303,305,313-315,371,429-448,459-463,465-469,473-510
+src/modules/mobile/MobileAccessSettings.tsx
+  s_96e2a3a733cb04::t_e55e84cb79946f 1-533
+src/modules/mobile/lib/config.test.ts
+  s_96e2a3a733cb04::t_ea437ab5f64a5d 1-303
+src/modules/mobile/lib/config.ts
+  s_96e2a3a733cb04::t_d1cd8fbfd477e5 1-206
+src/modules/mobile/lib/labels.test.ts
+  s_96e2a3a733cb04::t_41d227de1587d9 74,80
+src/modules/mobile/lib/labels.ts
+  s_96e2a3a733cb04::t_3215546b1f1df9 48
+src/modules/mobile/lib/nativePrefs.ts
+  s_96e2a3a733cb04::t_2e2c04af42eae8 1-27
+src/modules/mobile/lib/pageChat.test.ts
+  s_96e2a3a733cb04::t_a2279689333d8c 7-16,20-28,142-309
+src/modules/mobile/lib/pageDials.test.ts
+  s_aace69e637de6a::t_a116bbad39a82e 79-81,98
+src/modules/mobile/lib/pagePhone.test.ts
+  s_96e2a3a733cb04::t_f70812b1bb1021 1-660
+src/modules/mobile/lib/protocol.test.ts
+  s_aace69e637de6a::t_6a8940938d87ab 12,85-105,159-160,185-193,225,229-252,268-306
+src/modules/mobile/lib/protocol.ts
+  s_aace69e637de6a::t_59869e1e310b15 2,5,21-29,43-47,86-94,97-101,128,140,232,237-240,242,246-280
+src/modules/mobile/lib/send.test.ts
+  s_96e2a3a733cb04::t_8ad82ffa55020a 35-46
+src/modules/mobile/lib/status.ts
+  s_96e2a3a733cb04::t_0f8d12a24b5abd 3-15,22-24,26-27,65-72,74,84-132,150-154
+src/modules/mobile/useMobileBridge.ts
+  s_96e2a3a733cb04::t_fc501df4646756 18,45,194,198,200-213,217
+src/modules/mobile/useMobileNativePrefs.ts
+  s_96e2a3a733cb04::t_42eb0e26f15f42 1-46
+src/modules/mobile/watchServer.test.ts
+  s_aace69e637de6a::t_56cdc3a8257ed9 9,19,112,145-156
+src/modules/mobile/watchServer.ts
+  s_aace69e637de6a::t_65bacc365438b8 2,100-106,116,133
+src/modules/settings/store.ts
+  s_96e2a3a733cb04::t_9729f0432ffe1c 43-45,176-193,307-315,423-431,615-631,1018-1057,1093-1130,1332-1340
+src/modules/spaces/lib/serialize.test.ts
+  s_96e2a3a733cb04::t_ff3dde71c26d55 64,69-104
+src/modules/spaces/lib/serialize.ts
+  s_96e2a3a733cb04::t_de7889d297bf4e 25,38-45,101,187,190,203
+src/modules/mobile/lib/status.test.ts
+  s_855c19c6f463db::t_2bb0b91f56ffce 1-91
+src/modules/settings/mobilePreferences.test.ts
+  s_2267aa35e44dcb::t_95311664670965 1-143
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.18",
+  "base_commit_sha": "f0e177cfa875aabdea1e02598cbd93b81c1c31a6",
+  "prompts": {},
+  "sessions": {
+    "s_2267aa35e44dcb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a6268ad867fddf3bd",
+        "model": "unknown"
+      },
+      "human_author": "zakir-gadilov <zakir.gadilov.ext@socialnative.com>"
+    },
+    "s_855c19c6f463db": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a1b10a417b8ff0983",
+        "model": "unknown"
+      },
+      "human_author": "zakir-gadilov <zakir.gadilov.ext@socialnative.com>"
+    },
+    "s_96e2a3a733cb04": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "17f9aeb8-2d68-4fb2-bc3f-7d4bbd980095",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "zakir-gadilov <zakir.gadilov.ext@socialnative.com>"
+    },
+    "s_aace69e637de6a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0dea998f-7d2f-4f55-92a2-f2204a4a660c",
+        "model": "unknown"
+      },
+      "human_author": "zakir-gadilov <zakir.gadilov.ext@socialnative.com>"
+    }
+  }
+}
