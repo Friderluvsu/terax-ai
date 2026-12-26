@@ -8,6 +8,17 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/* Loading indicators tick instead of animating every display frame. An
+ * infinite smooth animation keeps the compositor producing frames at the
+ * display rate for as long as it is on screen; `steps()` caps that at a
+ * handful of repaints per second, which is all a spinner or placeholder pulse
+ * needs to read as "working". Spinner: 1 turn = 12 ticks. Pulse: each of the
+ * two half-cycles = 4 ticks (4 fps). */
+@theme {
+  --animate-spin: spin 1s steps(12, end) infinite;
+  --animate-pulse: pulse 2s steps(4, end) infinite;
+}
+
 @theme inline {
     --font-heading: var(--font-sans);
     --font-sans: 'Inter Variable', sans-serif;
@@ -125,7 +136,7 @@
 
 @layer base {
   * {
-    @apply border-border outline-ring/50;
+    @apply border-border outline-ring;
     }
   body {
     @apply bg-background text-foreground;
@@ -137,6 +148,14 @@
     }
   html {
     @apply font-sans;
+    }
+  /* Controls ease between states. In the base layer, so any transition utility
+   * on the element wins. Menu rows are left out: they follow the arrow keys. */
+  button, a, input, textarea {
+    transition: color var(--dur-hover) var(--ease-soft),
+      background-color var(--dur-hover) var(--ease-soft),
+      border-color var(--dur-hover) var(--ease-soft),
+      opacity var(--dur-hover) var(--ease-soft);
     }
 }
 
@@ -205,6 +224,27 @@
   --pane-shadow: inset 0 1px 0 oklch(1 0 0 / 0.035);
 }
 
+/* Framed terminal panes (Herdr's look): the gap colour is the background mixed
+ * toward black (warm grey in light mode), the focused pane's border is the
+ * terminal theme's blue. */
+:root {
+  --pane-canvas: color-mix(in oklab, var(--background) 80%, #e8e8e2);
+  --pane-focus: var(--terminal-ansi-blue);
+}
+.dark {
+  --pane-canvas: color-mix(in oklab, var(--background) 84%, black);
+}
+/* Pane gaps off: the panes form one sheet split by a border-coloured line laid
+ * over the terminal background, accented while it is hovered or dragged. */
+.terax-pane-divider {
+  background: linear-gradient(var(--border), var(--border))
+    var(--terminal-background, var(--background));
+}
+.terax-pane-divider[data-separator="hover"],
+.terax-pane-divider[data-separator="active"] {
+  background: var(--pane-focus);
+}
+
 /* No drop shadow: panes meet the header and the status bar flush, so the only
  * gutter is horizontal and anything cast downward would be clipped anyway
  * (react-resizable-panels clips panel content at the panel box). Separation
@@ -235,6 +275,22 @@ html[data-chrome="borderless"] {
 }
 html[data-chrome="borderless"] .terax-bg-surface {
   border-radius: var(--window-radius);
+}
+/* Window drag (macOS WebKit): while `data-live-resize` is set (see
+ * modules/theme/livePageResize) the document is given an invisible size rounded
+ * up to the tile quantum, so the page tile does not change size at every step.
+ * WebKit allocates a new viewport-sized IOSurface per step otherwise (hundreds
+ * of MiB for a drag) and frees them only after it ends. Hidden and
+ * non-interactive: nothing paints or hit-tests there. */
+html[data-live-resize] body::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: round(up, 100vw, 512px);
+  height: round(up, 100vh, 512px);
+  visibility: hidden;
+  pointer-events: none;
 }
 .zoom-content {
   zoom: var(--app-zoom);
@@ -359,6 +415,37 @@ html *::-webkit-scrollbar {
   display: none;
 }
 
+/* The terminal's scrollback bar, an exception to the rule above: a thin rounded
+ * thumb in the theme's foreground, shown while there is history (the surface
+ * hides the element otherwise), brighter under the pointer and while dragged.
+ * A styled bar is not WebKit's overlay one, so it does not flash on layout. */
+.terax-terminal-scrollbar {
+  /* Back to auto: with scrollbar-width set, WebKit and Chromium ignore the
+   * ::-webkit-scrollbar styles below and macOS falls back to its overlay bar,
+   * which only shows during native scrolling (the terminal scrolls itself). */
+  scrollbar-width: auto !important;
+  scrollbar-color: auto !important;
+}
+.terax-terminal-scrollbar::-webkit-scrollbar {
+  width: 10px !important;
+  height: 0 !important;
+  display: block !important;
+}
+.terax-terminal-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+.terax-terminal-scrollbar::-webkit-scrollbar-thumb {
+  min-height: 32px;
+  border: 3px solid transparent;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--foreground) 22%, transparent);
+  background-clip: padding-box;
+}
+.terax-terminal-scrollbar::-webkit-scrollbar-thumb:hover,
+.terax-terminal-scrollbar::-webkit-scrollbar-thumb:active {
+  background-color: color-mix(in srgb, var(--foreground) 40%, transparent);
+}
+
 .terax-code-editor .cm-scroller {
   margin-right: -4px;
   scrollbar-width: thin !important;
@@ -390,6 +477,7 @@ html *::-webkit-scrollbar {
 
 /* Motion tokens. Reduced-motion zeroes the durations as a global snap. */
 :root {
+  --dur-hover: 120ms;
   --dur-fast: 160ms;
   --dur-base: 240ms;
   --dur-slow: 320ms;
@@ -463,6 +551,60 @@ html *::-webkit-scrollbar {
   animation: terax-panel-in var(--dur-slow) var(--ease-premium);
 }
 
+/* A tab's surface appearing: opacity only and brief, since tabs change often. */
+@keyframes terax-surface-in {
+  from {
+    opacity: 0;
+  }
+}
+.terax-surface-in {
+  animation: terax-surface-in var(--dur-hover) ease-out;
+}
+
+/* A terminal appearing. Its text is on a canvas behind the DOM, so instead of
+ * fading it, a sheet in the terminal's colour above it fades away: no resize,
+ * no reflow. The two names are the same animation: swapping them replays it. */
+@keyframes terax-unveil {
+  from {
+    opacity: 1;
+  }
+}
+@keyframes terax-unveil-zoom {
+  from {
+    opacity: 1;
+  }
+}
+.terax-unveil::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  border-radius: inherit;
+  background: var(--terminal-background, var(--background));
+  opacity: 0;
+  pointer-events: none;
+  animation: terax-unveil var(--dur-fast) ease-out;
+}
+.terax-unveil[data-zoomed]::after {
+  animation-name: terax-unveil-zoom;
+}
+
+/* A view swapped inside its surface, such as a settings section. */
+@keyframes terax-view-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+.terax-view-in {
+  animation: terax-view-in var(--dur-base) ease-out;
+}
+
+/* The sidebar opening or closing; see modules/sidebar/slideSidebar. */
+[data-sliding] > [data-panel] {
+  transition: flex-grow var(--dur-base) var(--ease-soft);
+}
+
 @keyframes terax-tab-in {
   from {
     opacity: 0;
@@ -475,6 +617,25 @@ html *::-webkit-scrollbar {
 }
 .terax-tab-in {
   animation: terax-tab-in var(--dur-base) var(--ease-premium);
+}
+
+/* Long AI chats: older messages skip layout and paint while off screen.
+ * `auto` in contain-intrinsic-size makes the browser remember each message's
+ * last rendered height, so the inline estimate only applies to messages that
+ * have never been on screen. The newest messages opt out (see AiChat). */
+.terax-chat-item {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 96px;
+}
+
+/* File icons load lazily; a slot that was blank at mount fades its icon in. */
+@keyframes terax-icon-in {
+  from {
+    opacity: 0;
+  }
+}
+.terax-icon-in {
+  animation: terax-icon-in var(--dur-fast) var(--ease-soft);
 }
 
 @keyframes terax-pill-in {
@@ -517,11 +678,138 @@ html *::-webkit-scrollbar {
       var(--color-muted-foreground),
       var(--color-muted-foreground)
     );
-  animation: terax-shimmer var(--shimmer-duration, 2s) linear infinite;
+  /* 40 ticks per sweep (20 fps at the 2s default) rather than 60+ repaints/s. */
+  animation: terax-shimmer var(--shimmer-duration, 2s) steps(40, end) infinite;
+}
+
+/* Recording indicator: a hard on/off blink, two repaints per cycle. */
+@keyframes terax-blink {
+  50% {
+    opacity: 0.2;
+  }
+}
+.terax-blink {
+  animation: terax-blink 1.2s steps(1, end) infinite;
+}
+
+/* Draws the eye to a pending prompt for a few beats, then settles to a static
+ * dot: a waiting approval must not animate for as long as it sits there. */
+@keyframes terax-attention {
+  50% {
+    opacity: 0.3;
+  }
+}
+.terax-attention-pulse {
+  animation: terax-attention 1.6s steps(8, end) 3;
+}
+
+/* A pane brought forward from outside (MenuTools): a ring that pulses twice and
+ * fades, in MenuTools' colours. Outside a lone pane, in the tab's margin, so it
+ * never covers text; split panes clip there, so theirs sits on the edge.
+ * Mounted only while it plays, and only opacity animates. */
+.terax-pane-flash {
+  --pane-flash: var(--ring);
+  border: 2px solid var(--pane-flash);
+  border-radius: calc(var(--pane-radius) - 1px);
+  box-shadow: 0 0 6px color-mix(in srgb, var(--pane-flash) 50%, transparent);
+  opacity: 0;
+  animation: terax-pane-flash 2.4s ease-in-out 1 forwards;
+}
+.terax-pane-flash[data-placement="edge"] {
+  border-width: 1.5px;
+  border-radius: 4px;
+  box-shadow: none;
+}
+/* A running sub-agent's connector: a dash that flows from the agent to its
+ * card, in seven steps (about 5 fps), paused with the window like every animation. */
+.terax-rail-flow {
+  stroke-dasharray: 3 4;
+  animation: terax-rail-flow 1.4s steps(7, end) infinite;
+}
+@keyframes terax-rail-flow {
+  to {
+    stroke-dashoffset: -7;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .terax-rail-flow {
+    animation: none;
+  }
+}
+.terax-pane-flash[data-placement="card"] {
+  border-width: 1.5px;
+  border-radius: 10px;
+  box-shadow: none;
+}
+.terax-pane-flash[data-tone="input"] {
+  --pane-flash: #ff9f0a;
+}
+.terax-pane-flash[data-tone="running"] {
+  --pane-flash: #30d158;
+}
+.terax-pane-flash[data-tone="done"] {
+  --pane-flash: #0a84ff;
+}
+@keyframes terax-pane-flash {
+  0% {
+    opacity: 0;
+  }
+  10%,
+  48%,
+  78% {
+    opacity: 1;
+  }
+  29% {
+    opacity: 0.3;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes terax-pane-flash-still {
+  0% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/* A window that is unfocused, hidden or occluded shows nothing the user is
+ * watching, so no animation should keep producing frames for it.
+ * `data-window-inactive` is maintained on <html> by modules/theme/windowActivity
+ * (window focus + document visibility + native occlusion). Paused animations
+ * resume where they stopped when the window comes back. */
+html[data-window-inactive] *,
+html[data-window-inactive] *::before,
+html[data-window-inactive] *::after {
+  animation-play-state: paused !important;
+}
+
+/* The pane flash is how Terax answers a click in another app (MenuTools), whose
+ * panel usually keeps focus: it must play in an inactive window. It is finite. */
+html[data-window-inactive] .terax-pane-flash {
+  animation-play-state: running !important;
+}
+
+/* Entrances are short and finite too. Paused on their first frame they would
+ * leave what they reveal invisible until the window is focused again. */
+html[data-window-inactive]
+  :is(
+    .terax-surface-in,
+    .terax-view-in,
+    .terax-panel-in,
+    .terax-tab-in,
+    .terax-pill-in,
+    .terax-icon-in
+  ),
+html[data-window-inactive] .terax-unveil::after {
+  animation-play-state: running !important;
 }
 
 @media (prefers-reduced-motion: reduce) {
   :root {
+    --dur-hover: 0.01ms;
     --dur-fast: 0.01ms;
     --dur-base: 0.01ms;
     --dur-slow: 0.01ms;
@@ -532,5 +820,12 @@ html *::-webkit-scrollbar {
   .terax-shimmer {
     animation: none;
     background-position: 0% center;
+  }
+  .terax-blink,
+  .terax-attention-pulse {
+    animation: none;
+  }
+  .terax-pane-flash {
+    animation: terax-pane-flash-still 2s steps(1, end) 1 forwards;
   }
 }

@@ -1,8 +1,8 @@
-import { sendTelegramAlert } from "@/modules/mobile/lib/telegramAlerts";
 import { usePreferencesStore } from "@/modules/settings/preferences";
 import { showAgentToast } from "../components/AgentToast";
 import { useAgentStore } from "../store/agentStore";
 import { resolveAgentNotificationDelivery } from "./delivery";
+import { macResting } from "./macRest";
 import { createAgentNotificationGate } from "./notificationGate";
 import { osNotify } from "./notify";
 import { playAgentNotificationSound } from "./sound";
@@ -53,9 +53,12 @@ export function routeAgentNotification({
     .getState()
     .pushNotification({ source, agent, kind, tabId, leafId });
 
+  // The bell keeps the alert either way; Rest mode only holds back the system
+  // notification and the sound.
   if (delivery === "native") {
-    sendTelegramAlert(body ? `${title}\n${body}` : title, leafId);
-    void osNotify(title, body ?? agent).then((result) => {
+    void macResting().then(async (resting) => {
+      if (resting) return;
+      const result = await osNotify(title, body ?? agent);
       if (
         result === "requested" &&
         usePreferencesStore.getState().agentNotificationSound
@@ -66,7 +69,11 @@ export function routeAgentNotification({
     return;
   }
   if (delivery === "toast") {
-    if (preferences.agentNotificationSound) playAgentNotificationSound();
+    if (preferences.agentNotificationSound) {
+      void macResting().then((resting) => {
+        if (!resting) playAgentNotificationSound();
+      });
+    }
     showAgentToast({ agent, title, body, onActivate });
   }
 }

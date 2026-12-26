@@ -20,8 +20,21 @@ import {
   normalizeAgentLaunchCommands,
 } from "@/modules/agents/lib/launcher";
 import type { KeyBinding, ShortcutId } from "@/modules/shortcuts/shortcuts";
+import {
+  coerceMacOptionAsAlt,
+  DEFAULT_MAC_OPTION_AS_ALT,
+  type MacOptionAsAlt,
+} from "@/modules/terminal/ghostty/input/macOptionAsAlt";
+import {
+  clampScrollSpeed,
+  DEFAULT_SCROLL_SPEED,
+} from "@/modules/terminal/ghostty/input/terminalWheel";
 import { emit, listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { LazyStore } from "@tauri-apps/plugin-store";
+import {
+  LEGACY_MOBILE_CONFIG_KEY,
+  legacyMobileEntries,
+} from "./legacyMobilePrefs";
 
 export type ThemePref = "system" | "light" | "dark";
 
@@ -31,6 +44,9 @@ export type BackgroundKind = "none" | "image";
 
 export type TerminalCursorStyle = "bar" | "block" | "underline";
 export type LaunchCommandFiles = "run" | "edit";
+export type MobileTransport = "cloudflare" | "relay";
+
+export const MOBILE_RELAY_REMOTE_PORT_DEFAULT = 18022;
 
 export const EDITOR_THEMES = [
   "kanagawa",
@@ -158,9 +174,37 @@ export type Preferences = {
   editorWordWrapColumn: number;
   showHidden: boolean;
   explorerGitDecorations: boolean;
-  terminalRenderer: "auto" | "webgl";
+  terminalRenderer: TerminalRendererSetting;
+  /** Paired phones may see MenuTools' sessions, stats and power controls. */
+  mobileShareMac: boolean;
+  /** How phones reach Terax: a Cloudflare quick tunnel, or the user's own server over `ssh -R`. */
+  mobileTransport: MobileTransport;
+  /** ssh destination for the relay: a ~/.ssh/config alias or user@host. */
+  mobileRelayHost: string;
+  /** ssh port, or null for the default (or the alias's own). */
+  mobileRelaySshPort: number | null;
+  /** Port on the server the tunnel listens on, behind the user's reverse proxy. */
+  mobileRelayRemotePort: number;
+  /** https origin the server serves the relay at. */
+  mobileRelayPublicUrl: string;
+  /** The user's Telegram id (digits), the only account the bot talks to. */
+  mobileTelegramOwnerId: string;
+  /** Pairing a phone from inside Telegram, beside the QR code. */
+  mobileTelegramSignIn: boolean;
+  /** Agent alerts as web push to paired phones. */
+  mobileAlertsApp: boolean;
+  /** Agent alerts as Telegram messages to the owner. */
+  mobileAlertsTelegram: boolean;
+  /** Terminal panes are framed cards with a header (program, folder, status, actions). */
+  paneFrames: boolean;
+  /** Space between framed panes: one rounded sheet with 1 px dividers, or separate cards. */
+  paneGap: PaneGap;
   terminalScreenReader: boolean;
   terminalCursorBlink: boolean;
+  /** Terminal text fades in as it is printed and out as it is erased. */
+  terminalTextAnimation: boolean;
+  /** Scrolling through terminal history glides instead of moving by whole lines. */
+  terminalSmoothScroll: boolean;
   terminalCursorStyle: TerminalCursorStyle;
   terminalFontFamily: string;
   terminalFontWeight: string;
@@ -168,6 +212,8 @@ export type Preferences = {
   terminalLetterSpacing: number;
   terminalFontSize: number;
   terminalScrollback: number;
+  terminalScrollSpeed: number;
+  terminalMacOptionAsAlt: MacOptionAsAlt;
   confirmCloseRunningTerminal: boolean;
   lastWslDistro: string | null;
   zoomLevel: number;
@@ -189,7 +235,6 @@ export type Preferences = {
   lspCustomServers: LspCustomServer[];
   terminalDefaultMode: TerminalDefaultMode;
   terminalClickToMoveCursor: boolean;
-  terminalOptionAsMeta: TerminalOptionAsMeta;
   terminalCopyOnSelect: boolean;
   sshRemoteShellIntegration: boolean;
   aiRemoteToolsReadOnly: boolean;
@@ -198,8 +243,6 @@ export type Preferences = {
 };
 
 export type TerminalDefaultMode = "classic" | "blocks";
-
-export type TerminalOptionAsMeta = "off" | "left" | "both";
 
 export type EditorFormatter =
   | "lsp"
@@ -268,8 +311,22 @@ const KEY_SHOW_HIDDEN = "showHidden";
 const LEGACY_KEY_SHOW_HIDDEN_DIRS = "showHiddenDirectories";
 const KEY_EXPLORER_GIT_DECORATIONS = "explorerGitDecorations";
 const KEY_TERMINAL_RENDERER = "terminalRenderer";
+const KEY_MOBILE_SHARE_MAC = "mobileShareMac";
+const KEY_MOBILE_TRANSPORT = "mobileTransport";
+const KEY_MOBILE_RELAY_HOST = "mobileRelayHost";
+const KEY_MOBILE_RELAY_SSH_PORT = "mobileRelaySshPort";
+const KEY_MOBILE_RELAY_REMOTE_PORT = "mobileRelayRemotePort";
+const KEY_MOBILE_RELAY_PUBLIC_URL = "mobileRelayPublicUrl";
+const KEY_MOBILE_TELEGRAM_OWNER_ID = "mobileTelegramOwnerId";
+const KEY_MOBILE_TELEGRAM_SIGN_IN = "mobileTelegramSignIn";
+const KEY_MOBILE_ALERTS_APP = "mobileAlertsApp";
+const KEY_MOBILE_ALERTS_TELEGRAM = "mobileAlertsTelegram";
+const KEY_PANE_FRAMES = "paneFrames";
+const KEY_PANE_GAP = "paneGap";
 const KEY_TERMINAL_SCREEN_READER = "terminalScreenReader";
 const KEY_TERMINAL_CURSOR_BLINK = "terminalCursorBlink";
+const KEY_TERMINAL_TEXT_ANIMATION = "terminalTextAnimation";
+const KEY_TERMINAL_SMOOTH_SCROLL = "terminalSmoothScroll";
 const KEY_TERMINAL_CURSOR_STYLE = "terminalCursorStyle";
 const KEY_TERMINAL_FONT_FAMILY = "terminalFontFamily";
 const KEY_TERMINAL_FONT_WEIGHT = "terminalFontWeight";
@@ -277,6 +334,9 @@ const KEY_TERMINAL_SHELL = "terminalShell";
 const KEY_TERMINAL_LETTER_SPACING = "terminalLetterSpacing";
 const KEY_TERMINAL_FONT_SIZE = "terminalFontSize";
 const KEY_TERMINAL_SCROLLBACK = "terminalScrollback";
+const KEY_TERMINAL_SCROLL_SPEED = "terminalScrollSpeed";
+const KEY_TERMINAL_MAC_OPTION_AS_ALT = "terminalMacOptionAsAlt";
+const LEGACY_KEY_TERMINAL_OPTION_AS_META = "terminalOptionAsMeta";
 const KEY_CONFIRM_CLOSE_RUNNING_TERMINAL = "confirmCloseRunningTerminal";
 const KEY_LAST_WSL_DISTRO = "lastWslDistro";
 const KEY_ZOOM_LEVEL = "zoomLevel";
@@ -296,15 +356,14 @@ const KEY_LSP_ACTIVATION = "lspActivation";
 const KEY_LSP_CUSTOM_SERVERS = "lspCustomServers";
 const KEY_TERMINAL_DEFAULT_MODE = "terminalDefaultMode";
 const KEY_TERMINAL_CLICK_TO_MOVE_CURSOR = "terminalClickToMoveCursor";
-const KEY_TERMINAL_OPTION_AS_META = "terminalOptionAsMeta";
 const KEY_TERMINAL_COPY_ON_SELECT = "terminalCopyOnSelect";
 const KEY_SSH_REMOTE_SHELL_INTEGRATION = "sshRemoteShellIntegration";
 const KEY_AI_REMOTE_TOOLS_READ_ONLY = "aiRemoteToolsReadOnly";
 const KEY_NOTIFY_LONG_COMMANDS_SECONDS = "notifyLongCommandsSeconds";
 
-export const TERMINAL_FONT_SIZE_DEFAULT = 14;
-export const TERMINAL_FONT_SIZE_MIN = 8;
-export const TERMINAL_FONT_SIZE_MAX = 32;
+const TERMINAL_FONT_SIZE_DEFAULT = 14;
+const TERMINAL_FONT_SIZE_MIN = 8;
+const TERMINAL_FONT_SIZE_MAX = 32;
 
 export const TERMINAL_FONT_SIZES = [
   10, 12, 13, 14, 15, 16, 18, 20, 22, 24,
@@ -321,9 +380,9 @@ export const EDITOR_WORD_WRAP_COLUMN_DEFAULT = 80;
 export const EDITOR_WORD_WRAP_COLUMN_MIN = 20;
 export const EDITOR_WORD_WRAP_COLUMN_MAX = 500;
 
-export const TERMINAL_SCROLLBACK_DEFAULT = 2000;
-export const TERMINAL_SCROLLBACK_MIN = 200;
-export const TERMINAL_SCROLLBACK_MAX = 50_000;
+const TERMINAL_SCROLLBACK_DEFAULT = 2000;
+const TERMINAL_SCROLLBACK_MIN = 200;
+const TERMINAL_SCROLLBACK_MAX = 50_000;
 export const TERMINAL_SCROLLBACK_PRESETS = [
   500, 1000, 2000, 5000, 10_000, 25_000,
 ] as const;
@@ -340,7 +399,10 @@ export const DEFAULT_PREFERENCES: Preferences = {
   editorFontSize: EDITOR_FONT_SIZE_DEFAULT,
   customInstructions: "",
   autostart: false,
-  windowVibrancy: true,
+  // Off by default: a translucent window keeps the compositor blending the
+  // whole frame every present. An explicitly stored choice (either value)
+  // always wins; only an absent key falls back to this.
+  windowVibrancy: false,
   restoreWindowState: true,
   autocompleteEnabled: false,
   autocompleteTrigger: "auto",
@@ -368,8 +430,22 @@ export const DEFAULT_PREFERENCES: Preferences = {
   showHidden: false,
   explorerGitDecorations: true,
   terminalRenderer: "auto",
+  mobileShareMac: true,
+  mobileTransport: "cloudflare",
+  mobileRelayHost: "",
+  mobileRelaySshPort: null,
+  mobileRelayRemotePort: MOBILE_RELAY_REMOTE_PORT_DEFAULT,
+  mobileRelayPublicUrl: "",
+  mobileTelegramOwnerId: "",
+  mobileTelegramSignIn: false,
+  mobileAlertsApp: true,
+  mobileAlertsTelegram: true,
+  paneFrames: true,
+  paneGap: "8",
   terminalScreenReader: false,
   terminalCursorBlink: false,
+  terminalTextAnimation: true,
+  terminalSmoothScroll: true,
   terminalCursorStyle: "bar",
   terminalFontFamily: "",
   terminalFontWeight: "normal",
@@ -377,6 +453,8 @@ export const DEFAULT_PREFERENCES: Preferences = {
   terminalLetterSpacing: 0,
   terminalFontSize: TERMINAL_FONT_SIZE_DEFAULT,
   terminalScrollback: TERMINAL_SCROLLBACK_DEFAULT,
+  terminalScrollSpeed: DEFAULT_SCROLL_SPEED,
+  terminalMacOptionAsAlt: DEFAULT_MAC_OPTION_AS_ALT,
   confirmCloseRunningTerminal: true,
   lastWslDistro: null,
   zoomLevel: 1.0,
@@ -396,7 +474,6 @@ export const DEFAULT_PREFERENCES: Preferences = {
   lspCustomServers: [],
   terminalDefaultMode: "classic",
   terminalClickToMoveCursor: true,
-  terminalOptionAsMeta: "off",
   terminalCopyOnSelect: false,
   sshRemoteShellIntegration: true,
   aiRemoteToolsReadOnly: true,
@@ -417,11 +494,31 @@ async function writePref<T>(key: string, value: T): Promise<void> {
   await emit(PREFS_CHANGED_EVENT, { key, value });
 }
 
+/** Runs once: it always stores the transport, whose absence is the trigger. The
+ *  old entry stays so an older build sharing this profile keeps working. */
+async function adoptLegacyMobilePrefs(
+  map: Map<string, unknown>,
+): Promise<void> {
+  if (map.has(KEY_MOBILE_TRANSPORT)) return;
+  try {
+    const entries = legacyMobileEntries(
+      localStorage.getItem(LEGACY_MOBILE_CONFIG_KEY),
+    ).filter(([key]) => !map.has(key));
+    if (entries.length === 0) return;
+    for (const [key, value] of entries) map.set(key, value);
+    for (const [key, value] of entries) await store.set(key, value);
+    await store.save();
+  } catch (error) {
+    console.warn("[terax] could not carry over phone settings:", error);
+  }
+}
+
 export async function loadPreferences(): Promise<Preferences> {
   // Single IPC roundtrip — fetching keys individually fans out to one
   // `plugin:store|get` per setting and is the dominant boot cost.
   const entries = await store.entries();
   const map = new Map<string, unknown>(entries);
+  await adoptLegacyMobilePrefs(map);
   const get = <T>(k: string): T | undefined => map.get(k) as T | undefined;
   return {
     theme: get<ThemePref>(KEY_THEME) ?? DEFAULT_PREFERENCES.theme,
@@ -544,12 +641,39 @@ export async function loadPreferences(): Promise<Preferences> {
     explorerGitDecorations:
       get<boolean>(KEY_EXPLORER_GIT_DECORATIONS) ??
       DEFAULT_PREFERENCES.explorerGitDecorations,
-    terminalRenderer:
-      get<string>(KEY_TERMINAL_RENDERER) === "webgl" ? "webgl" : "auto",
+    terminalRenderer: coerceTerminalRenderer(
+      get<string>(KEY_TERMINAL_RENDERER),
+    ),
+    mobileShareMac: get<boolean>(KEY_MOBILE_SHARE_MAC) !== false,
+    mobileTransport: coerceMobileTransport(get<unknown>(KEY_MOBILE_TRANSPORT)),
+    mobileRelayHost: coerceMobileText(get<unknown>(KEY_MOBILE_RELAY_HOST)),
+    mobileRelaySshPort: coerceMobileSshPort(
+      get<unknown>(KEY_MOBILE_RELAY_SSH_PORT),
+    ),
+    mobileRelayRemotePort: coerceMobileRemotePort(
+      get<unknown>(KEY_MOBILE_RELAY_REMOTE_PORT),
+    ),
+    mobileRelayPublicUrl: coerceMobileText(
+      get<unknown>(KEY_MOBILE_RELAY_PUBLIC_URL),
+    ),
+    mobileTelegramOwnerId: coerceTelegramOwnerId(
+      get<unknown>(KEY_MOBILE_TELEGRAM_OWNER_ID),
+    ),
+    mobileTelegramSignIn: get<boolean>(KEY_MOBILE_TELEGRAM_SIGN_IN) === true,
+    mobileAlertsApp: get<boolean>(KEY_MOBILE_ALERTS_APP) !== false,
+    mobileAlertsTelegram: get<boolean>(KEY_MOBILE_ALERTS_TELEGRAM) !== false,
+    paneFrames: get<boolean>(KEY_PANE_FRAMES) !== false,
+    paneGap: coercePaneGap(get<unknown>(KEY_PANE_GAP)),
     terminalScreenReader: get<boolean>(KEY_TERMINAL_SCREEN_READER) === true,
     terminalCursorBlink:
       get<boolean>(KEY_TERMINAL_CURSOR_BLINK) ??
       DEFAULT_PREFERENCES.terminalCursorBlink,
+    terminalTextAnimation:
+      get<boolean>(KEY_TERMINAL_TEXT_ANIMATION) ??
+      DEFAULT_PREFERENCES.terminalTextAnimation,
+    terminalSmoothScroll:
+      get<boolean>(KEY_TERMINAL_SMOOTH_SCROLL) ??
+      DEFAULT_PREFERENCES.terminalSmoothScroll,
     terminalCursorStyle: coerceTerminalCursorStyle(
       get<unknown>(KEY_TERMINAL_CURSOR_STYLE),
     ),
@@ -571,6 +695,13 @@ export async function loadPreferences(): Promise<Preferences> {
     terminalScrollback: clampScrollback(
       get<number>(KEY_TERMINAL_SCROLLBACK) ??
         DEFAULT_PREFERENCES.terminalScrollback,
+    ),
+    terminalScrollSpeed: clampScrollSpeed(
+      get<number>(KEY_TERMINAL_SCROLL_SPEED),
+    ),
+    terminalMacOptionAsAlt: coerceMacOptionAsAlt(
+      get<unknown>(KEY_TERMINAL_MAC_OPTION_AS_ALT) ??
+        get<unknown>(LEGACY_KEY_TERMINAL_OPTION_AS_META),
     ),
     confirmCloseRunningTerminal:
       get<boolean>(KEY_CONFIRM_CLOSE_RUNNING_TERMINAL) ??
@@ -627,9 +758,6 @@ export async function loadPreferences(): Promise<Preferences> {
       get<unknown>(KEY_TERMINAL_CLICK_TO_MOVE_CURSOR),
       DEFAULT_PREFERENCES.terminalClickToMoveCursor,
     ),
-    terminalOptionAsMeta: coerceTerminalOptionAsMeta(
-      get<unknown>(KEY_TERMINAL_OPTION_AS_META),
-    ),
     terminalCopyOnSelect: coerceBool(
       get<unknown>(KEY_TERMINAL_COPY_ON_SELECT),
       DEFAULT_PREFERENCES.terminalCopyOnSelect,
@@ -658,14 +786,6 @@ export function coerceTerminalDefaultMode(value: unknown): TerminalDefaultMode {
     : DEFAULT_PREFERENCES.terminalDefaultMode;
 }
 
-export function coerceTerminalOptionAsMeta(
-  value: unknown,
-): TerminalOptionAsMeta {
-  return value === "off" || value === "left" || value === "both"
-    ? value
-    : DEFAULT_PREFERENCES.terminalOptionAsMeta;
-}
-
 export const NOTIFY_LONG_COMMANDS_MAX_SECONDS = 86_400;
 
 export function clampNotifySeconds(value: unknown): number {
@@ -686,15 +806,6 @@ export async function setTerminalClickToMoveCursor(
   value: boolean,
 ): Promise<void> {
   await writePref(KEY_TERMINAL_CLICK_TO_MOVE_CURSOR, coerceBool(value, true));
-}
-
-export async function setTerminalOptionAsMeta(
-  value: TerminalOptionAsMeta,
-): Promise<void> {
-  await writePref(
-    KEY_TERMINAL_OPTION_AS_META,
-    coerceTerminalOptionAsMeta(value),
-  );
 }
 
 export async function setTerminalCopyOnSelect(value: boolean): Promise<void> {
@@ -935,9 +1046,61 @@ export async function setExplorerGitDecorations(value: boolean): Promise<void> {
 }
 
 export async function setTerminalRenderer(
-  value: "auto" | "webgl",
+  value: TerminalRendererSetting,
 ): Promise<void> {
-  await writePref(KEY_TERMINAL_RENDERER, value === "webgl" ? "webgl" : "auto");
+  await writePref(KEY_TERMINAL_RENDERER, coerceTerminalRenderer(value));
+}
+
+export async function setMobileShareMac(value: boolean): Promise<void> {
+  await writePref(KEY_MOBILE_SHARE_MAC, value);
+}
+
+export async function setMobileTransport(
+  value: MobileTransport,
+): Promise<void> {
+  await writePref(KEY_MOBILE_TRANSPORT, coerceMobileTransport(value));
+}
+
+export async function setMobileRelayHost(value: string): Promise<void> {
+  await writePref(KEY_MOBILE_RELAY_HOST, coerceMobileText(value));
+}
+
+export async function setMobileRelaySshPort(
+  value: number | null,
+): Promise<void> {
+  await writePref(KEY_MOBILE_RELAY_SSH_PORT, coerceMobileSshPort(value));
+}
+
+export async function setMobileRelayRemotePort(value: number): Promise<void> {
+  await writePref(KEY_MOBILE_RELAY_REMOTE_PORT, coerceMobileRemotePort(value));
+}
+
+export async function setMobileRelayPublicUrl(value: string): Promise<void> {
+  await writePref(KEY_MOBILE_RELAY_PUBLIC_URL, coerceMobileText(value));
+}
+
+export async function setMobileTelegramOwnerId(value: string): Promise<void> {
+  await writePref(KEY_MOBILE_TELEGRAM_OWNER_ID, coerceTelegramOwnerId(value));
+}
+
+export async function setMobileTelegramSignIn(value: boolean): Promise<void> {
+  await writePref(KEY_MOBILE_TELEGRAM_SIGN_IN, value);
+}
+
+export async function setMobileAlertsApp(value: boolean): Promise<void> {
+  await writePref(KEY_MOBILE_ALERTS_APP, value);
+}
+
+export async function setMobileAlertsTelegram(value: boolean): Promise<void> {
+  await writePref(KEY_MOBILE_ALERTS_TELEGRAM, value);
+}
+
+export async function setPaneFrames(value: boolean): Promise<void> {
+  await writePref(KEY_PANE_FRAMES, value);
+}
+
+export async function setPaneGap(value: PaneGap): Promise<void> {
+  await writePref(KEY_PANE_GAP, coercePaneGap(value));
 }
 
 export async function setTerminalScreenReader(value: boolean): Promise<void> {
@@ -946,6 +1109,14 @@ export async function setTerminalScreenReader(value: boolean): Promise<void> {
 
 export async function setTerminalCursorBlink(value: boolean): Promise<void> {
   await writePref(KEY_TERMINAL_CURSOR_BLINK, value);
+}
+
+export async function setTerminalSmoothScroll(value: boolean): Promise<void> {
+  await writePref(KEY_TERMINAL_SMOOTH_SCROLL, value);
+}
+
+export async function setTerminalTextAnimation(value: boolean): Promise<void> {
+  await writePref(KEY_TERMINAL_TEXT_ANIMATION, value);
 }
 
 export function coerceTerminalCursorStyle(value: unknown): TerminalCursorStyle {
@@ -964,6 +1135,61 @@ export async function setTerminalFontFamily(value: string): Promise<void> {
 
 const TERMINAL_FONT_WEIGHT_VALUES = new Set(["normal", "500", "600", "bold"]);
 
+/** Renderer for new terminals: WebGPU with WebGL fallback, WebGPU, or WebGL. */
+export type TerminalRendererSetting = "auto" | "webgpu" | "webgl";
+
+const MOBILE_TEXT_MAX = 512;
+const TELEGRAM_OWNER_ID_MAX = 15;
+
+export function coerceMobileTransport(value: unknown): MobileTransport {
+  return value === "relay" ? "relay" : "cloudflare";
+}
+
+/** Relay host and URL as typed (trimmed, bounded); validation happens at start. */
+export function coerceMobileText(value: unknown): string {
+  return typeof value === "string"
+    ? value.trim().slice(0, MOBILE_TEXT_MAX)
+    : "";
+}
+
+function portNumber(value: unknown): number | null {
+  return typeof value === "number" &&
+    Number.isInteger(value) &&
+    value >= 0 &&
+    value <= 65535
+    ? value
+    : null;
+}
+
+/** Kept even when out of range (0 while the field is cleared) so the form can say why. */
+export function coerceMobileSshPort(value: unknown): number | null {
+  return portNumber(value);
+}
+
+export function coerceMobileRemotePort(value: unknown): number {
+  return portNumber(value) ?? MOBILE_RELAY_REMOTE_PORT_DEFAULT;
+}
+
+/** Digits only; anything else typed into the field is dropped. */
+export function coerceTelegramOwnerId(value: unknown): string {
+  if (typeof value !== "string" && typeof value !== "number") return "";
+  return String(value).replace(/\D/g, "").slice(0, TELEGRAM_OWNER_ID_MAX);
+}
+
+export const PANE_GAPS = ["off", "4", "8", "12"] as const;
+export type PaneGap = (typeof PANE_GAPS)[number];
+
+export function coercePaneGap(value: unknown): PaneGap {
+  const v = typeof value === "number" ? String(value) : value;
+  return (PANE_GAPS as readonly unknown[]).includes(v) ? (v as PaneGap) : "8";
+}
+
+export function coerceTerminalRenderer(
+  value: unknown,
+): TerminalRendererSetting {
+  return value === "webgl" || value === "webgpu" ? value : "auto";
+}
+
 export function coerceFontWeight(value: string): string {
   const v = value.trim();
   return TERMINAL_FONT_WEIGHT_VALUES.has(v) ? v : "normal";
@@ -975,6 +1201,16 @@ export async function setTerminalFontWeight(value: string): Promise<void> {
 
 export async function setTerminalShell(value: string): Promise<void> {
   await writePref(KEY_TERMINAL_SHELL, value.trim());
+}
+
+export async function setTerminalMacOptionAsAlt(
+  value: MacOptionAsAlt,
+): Promise<void> {
+  await writePref(KEY_TERMINAL_MAC_OPTION_AS_ALT, coerceMacOptionAsAlt(value));
+}
+
+export async function setTerminalScrollSpeed(value: number): Promise<void> {
+  await writePref(KEY_TERMINAL_SCROLL_SPEED, clampScrollSpeed(value));
 }
 
 export async function setTerminalLetterSpacing(value: number): Promise<void> {
@@ -1094,10 +1330,6 @@ export async function setShortcuts(
   await writePref(KEY_SHORTCUTS, value);
 }
 
-export async function resetShortcuts(): Promise<void> {
-  await writePref(KEY_SHORTCUTS, DEFAULT_PREFERENCES.shortcuts);
-}
-
 export type PrefKey = keyof Preferences;
 
 /** Subscribe to changes from any window (settings → main). */
@@ -1144,8 +1376,22 @@ export async function onPreferencesChange(
     [KEY_SHOW_HIDDEN]: "showHidden",
     [KEY_EXPLORER_GIT_DECORATIONS]: "explorerGitDecorations",
     [KEY_TERMINAL_RENDERER]: "terminalRenderer",
+    [KEY_MOBILE_SHARE_MAC]: "mobileShareMac",
+    [KEY_MOBILE_TRANSPORT]: "mobileTransport",
+    [KEY_MOBILE_RELAY_HOST]: "mobileRelayHost",
+    [KEY_MOBILE_RELAY_SSH_PORT]: "mobileRelaySshPort",
+    [KEY_MOBILE_RELAY_REMOTE_PORT]: "mobileRelayRemotePort",
+    [KEY_MOBILE_RELAY_PUBLIC_URL]: "mobileRelayPublicUrl",
+    [KEY_MOBILE_TELEGRAM_OWNER_ID]: "mobileTelegramOwnerId",
+    [KEY_MOBILE_TELEGRAM_SIGN_IN]: "mobileTelegramSignIn",
+    [KEY_MOBILE_ALERTS_APP]: "mobileAlertsApp",
+    [KEY_MOBILE_ALERTS_TELEGRAM]: "mobileAlertsTelegram",
+    [KEY_PANE_FRAMES]: "paneFrames",
+    [KEY_PANE_GAP]: "paneGap",
     [KEY_TERMINAL_SCREEN_READER]: "terminalScreenReader",
     [KEY_TERMINAL_CURSOR_BLINK]: "terminalCursorBlink",
+    [KEY_TERMINAL_TEXT_ANIMATION]: "terminalTextAnimation",
+    [KEY_TERMINAL_SMOOTH_SCROLL]: "terminalSmoothScroll",
     [KEY_TERMINAL_CURSOR_STYLE]: "terminalCursorStyle",
     [KEY_TERMINAL_FONT_FAMILY]: "terminalFontFamily",
     [KEY_TERMINAL_FONT_WEIGHT]: "terminalFontWeight",
@@ -1153,6 +1399,8 @@ export async function onPreferencesChange(
     [KEY_TERMINAL_LETTER_SPACING]: "terminalLetterSpacing",
     [KEY_TERMINAL_FONT_SIZE]: "terminalFontSize",
     [KEY_TERMINAL_SCROLLBACK]: "terminalScrollback",
+    [KEY_TERMINAL_SCROLL_SPEED]: "terminalScrollSpeed",
+    [KEY_TERMINAL_MAC_OPTION_AS_ALT]: "terminalMacOptionAsAlt",
     [KEY_CONFIRM_CLOSE_RUNNING_TERMINAL]: "confirmCloseRunningTerminal",
     [KEY_LAST_WSL_DISTRO]: "lastWslDistro",
     [KEY_ZOOM_LEVEL]: "zoomLevel",
@@ -1172,7 +1420,6 @@ export async function onPreferencesChange(
     [KEY_LSP_CUSTOM_SERVERS]: "lspCustomServers",
     [KEY_TERMINAL_DEFAULT_MODE]: "terminalDefaultMode",
     [KEY_TERMINAL_CLICK_TO_MOVE_CURSOR]: "terminalClickToMoveCursor",
-    [KEY_TERMINAL_OPTION_AS_META]: "terminalOptionAsMeta",
     [KEY_TERMINAL_COPY_ON_SELECT]: "terminalCopyOnSelect",
     [KEY_SSH_REMOTE_SHELL_INTEGRATION]: "sshRemoteShellIntegration",
     [KEY_AI_REMOTE_TOOLS_READ_ONLY]: "aiRemoteToolsReadOnly",

@@ -257,16 +257,16 @@ export function GitDiffPane({ source, chipLabel, active }: Props) {
         <div className="flex min-w-0 items-center gap-2">
           <Badge
             variant="outline"
-            className="text-[10px] uppercase tracking-wide"
+            className="text-[10.5px] uppercase tracking-wide"
           >
             {chipLabel ?? mode}
           </Badge>
           {isBinary ? (
-            <Badge variant="secondary" className="text-[10px]">
+            <Badge variant="secondary" className="text-[10.5px]">
               Binary / patch fallback
             </Badge>
           ) : isTooLarge ? (
-            <Badge variant="secondary" className="text-[10px]">
+            <Badge variant="secondary" className="text-[10.5px]">
               Large file / patch view
             </Badge>
           ) : null}

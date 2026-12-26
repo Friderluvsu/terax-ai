@@ -7,13 +7,17 @@ import {
   ghosttyLeafHasForegroundProcess,
   ghosttyLeafIdForPty,
   ghosttyCwdForLeaf,
+  ghosttyProgramScroll,
   ghosttyPtyIdForLeaf,
+  ghosttyRevisionForLeaf,
   ghosttyScreenForLeaf,
   ghosttySelectionForLeaf,
+  ghosttyStyledScreenForLeaf,
   hasGhosttySession,
   interruptGhosttySession,
   pasteIntoGhosttySession,
-  respawnGhosttySession,
+  ghosttyBracketedPaste,
+  scrollGhosttyProgram,
   submitToGhosttySession,
   whenGhosttySessionReady,
   writeToGhosttySession,
@@ -24,6 +28,8 @@ import {
   ghosttyBlocks,
 } from "@/modules/terminal/ghostty/ghosttyBlockSessions";
 export type { WatermarkState } from "@/modules/terminal/ghostty/ghosttyBlockSessions";
+import { encodeTerminalPasteInput } from "@/modules/terminal/ghostty/input/terminalInputEncoding";
+import { forgetLeafPresentation } from "@/modules/terminal/lib/ptyPresentation";
 import type { WatermarkState } from "@/modules/terminal/ghostty/ghosttyBlockSessions";
 
 export async function whenSessionReady(
@@ -45,12 +51,32 @@ export function writeToSession(leafId: number, data: string): boolean {
   return writeToGhosttySession(leafId, data);
 }
 
-export function submitToLeaf(leafId: number, text: string): void {
-  submitToGhosttySession(leafId, text);
+/** False when the terminal did not take the text (shell gone, or its input queue full). */
+export function submitToLeaf(leafId: number, text: string): boolean {
+  return submitToGhosttySession(leafId, text);
 }
 
 export function interruptLeaf(leafId: number): void {
   interruptGhosttySession(leafId);
+}
+
+/**
+ * Pastes text and, when asked, its Enter as one write the input queue takes
+ * whole or not at all. A paste without Enter at a block prompt goes to its
+ * command editor, as a local paste would.
+ */
+export function pasteToLeaf(
+  leafId: number,
+  text: string,
+  enter: boolean,
+): boolean {
+  if (!enter && getLeafBlockMode(leafId) === "prompt") {
+    return pasteIntoGhosttySession(leafId, text);
+  }
+  return writeToGhosttySession(
+    leafId,
+    encodeTerminalPasteInput(text, ghosttyBracketedPaste(leafId), enter),
+  );
 }
 
 export function pasteIntoSession(leafId: number, text: string): boolean {
@@ -62,6 +88,32 @@ export function leafScreen(
   maxLines: number,
 ): { text: string; cols: number } | null {
   return ghosttyScreenForLeaf(leafId, maxLines);
+}
+
+/**
+ * Whether the leaf's program scrolls itself (a full-screen program on the
+ * alternate screen): "report" takes wheel notches, "arrows" lines.
+ */
+export function leafProgramScroll(leafId: number): "report" | "arrows" | null {
+  return ghosttyProgramScroll(leafId);
+}
+
+/** Wheel steps for that program; positive scrolls toward newer output. */
+export function scrollLeafProgram(leafId: number, steps: number): boolean {
+  return scrollGhosttyProgram(leafId, steps);
+}
+
+/** A number that changes whenever the leaf's terminal content does. */
+export function leafRevision(leafId: number): number | null {
+  return ghosttyRevisionForLeaf(leafId);
+}
+
+/** The last lines with the visible ones in their real colours (see the model). */
+export function leafStyledScreen(
+  leafId: number,
+  maxLines: number,
+): ReturnType<typeof ghosttyStyledScreenForLeaf> {
+  return ghosttyStyledScreenForLeaf(leafId, maxLines);
 }
 
 export function leafCwd(leafId: number): string | null {
@@ -159,13 +211,6 @@ export function ptyIdForLeaf(leafId: number): number | null {
   return ghosttyPtyIdForLeaf(leafId);
 }
 
-export async function respawnSession(
-  leafId: number,
-  cwd?: string,
-): Promise<void> {
-  await respawnGhosttySession(leafId, cwd);
-}
-
 export async function leafHasForegroundProcess(
   leafId: number,
 ): Promise<boolean> {
@@ -175,6 +220,7 @@ export async function leafHasForegroundProcess(
 export function disposeSession(leafId: number): void {
   disposeGhosttySession(leafId);
   disposeGhosttyBlocks(leafId);
+  forgetLeafPresentation(leafId);
 }
 
 function delay(milliseconds: number): Promise<void> {

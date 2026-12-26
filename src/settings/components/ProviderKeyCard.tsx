@@ -78,7 +78,7 @@ export function ProviderKeyCard({
         {currentKey ? (
           <Badge
             variant="outline"
-            className="ml-1 h-4 gap-1 border-border/60 bg-muted/40 px-1.5 text-[10px] font-normal text-muted-foreground"
+            className="ml-1 h-4 gap-1 border-border/60 bg-muted/40 px-1.5 text-[11px] font-normal text-muted-foreground"
           >
             <HugeiconsIcon
               icon={CheckmarkCircle02Icon}
@@ -91,7 +91,7 @@ export function ProviderKeyCard({
         <button
           type="button"
           onClick={() => void openUrl(provider.consoleUrl)}
-          className="ml-auto inline-flex items-center gap-0.5 text-[10.5px] text-muted-foreground transition-colors hover:text-foreground"
+          className="ml-auto inline-flex items-center gap-0.5 text-[11.5px] text-muted-foreground transition-colors hover:text-foreground"
         >
           Get key
           <HugeiconsIcon
@@ -149,7 +149,7 @@ export function ProviderKeyCard({
                 type="button"
                 onClick={() => setReveal((v) => !v)}
                 tabIndex={-1}
-                className="absolute top-1/2 right-2 -translate-y-1/2 text-muted-foreground/60 hover:text-foreground"
+                className="absolute top-1/2 right-2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
                 aria-label={reveal ? "Hide key" : "Show key"}
               >
                 <HugeiconsIcon
@@ -170,7 +170,7 @@ export function ProviderKeyCard({
             </Button>
           </div>
           {error ? (
-            <p className="text-[10.5px] text-destructive">{error}</p>
+            <p className="text-[11.5px] text-destructive">{error}</p>
           ) : null}
         </div>
       ) : (

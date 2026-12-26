@@ -7,9 +7,9 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Kbd } from "@/components/ui/kbd";
 import { Spinner } from "@/components/ui/spinner";
-import { fmtShortcut, MOD_KEY } from "@/lib/platform";
 import { cn } from "@/lib/utils";
 import { openSettings } from "@/modules/settings/openSettings";
+import { useShortcutHint } from "@/modules/shortcuts";
 import {
   Add01Icon,
   AiBookIcon,
@@ -78,6 +78,7 @@ const PROVIDER_ICON = {
 } as const satisfies Record<ProviderId, typeof ChatGptIcon>;
 
 export function AiOpenButton({ onOpen }: { onOpen: () => void }) {
+  const hint = useShortcutHint("ai.toggle");
   return (
     <button
       type="button"
@@ -90,13 +91,15 @@ export function AiOpenButton({ onOpen }: { onOpen: () => void }) {
       title="Open AI agent"
     >
       <span>Open AI agent</span>
-      <Kbd className="h-4 min-w-4 px-1">{fmtShortcut(MOD_KEY, "I")}</Kbd>
+      <Kbd className="h-4 min-w-4 px-1">{hint}</Kbd>
     </button>
   );
 }
 
 export function AiStatusBarControls() {
   const c = useComposer();
+  const toggleHint = useShortcutHint("ai.toggle");
+  const miniHint = useShortcutHint("ai.toggleMini");
   const fileInputRef = useRef<HTMLInputElement>(null);
   const toggleMini = useChatStore((s) => s.toggleMini);
   const miniOpen = useChatStore((s) => s.mini.open);
@@ -145,7 +148,7 @@ export function AiStatusBarControls() {
           )}
         >
           {c.voice.recording ? (
-            <span className="size-2 animate-pulse rounded-full bg-destructive" />
+            <span className="size-2 terax-blink rounded-full bg-destructive" />
           ) : c.voice.transcribing ? (
             <Spinner className="size-3" />
           ) : (
@@ -166,11 +169,11 @@ export function AiStatusBarControls() {
         className="text-[11px] text-foreground/85 px-1"
       >
         <Kbd className="h-4 gap-px px-2 font-mono text-[11px]">
-          {fmtShortcut(MOD_KEY, "I")}
+          {toggleHint}
         </Kbd>
       </Button>
       <IconBtn
-        title={`${miniOpen ? "Close" : "Open"} AI chat window (${fmtShortcut("⇧", MOD_KEY, "I")})`}
+        title={`${miniOpen ? "Close" : "Open"} AI chat window (${miniHint})`}
         onClick={toggleMini}
       >
         <HugeiconsIcon icon={Message01Icon} size={13} strokeWidth={1.75} />
@@ -326,7 +329,7 @@ function ModelDropdown() {
             icon={Search01Icon}
             size={16}
             strokeWidth={1.75}
-            className="shrink-0 text-muted-foreground/70"
+            className="shrink-0 text-muted-foreground"
           />
           <input
             ref={inputRef}
@@ -334,7 +337,7 @@ function ModelDropdown() {
             onChange={(e) => setSearch(e.target.value)}
             onKeyDown={(e) => e.stopPropagation()}
             placeholder="Search models, providers, capabilities…"
-            className="w-full bg-transparent text-xs outline-none placeholder:text-muted-foreground/60"
+            className="w-full bg-transparent text-xs outline-none placeholder:text-muted-foreground"
           />
         </div>
 
@@ -400,7 +403,7 @@ function ModelDropdown() {
           {/* Models list */}
           <div className="min-h-0 flex-1 overflow-y-auto py-1">
             {activeProvider === COMPAT_PROVIDER_ID && (
-              <div className="flex items-center gap-1.5 px-3 pt-1 pb-1.5 text-[11px] font-medium tracking-tight text-muted-foreground/90">
+              <div className="flex items-center gap-1.5 px-3 pt-1 pb-1.5 text-[11px] font-medium tracking-tight text-muted-foreground">
                 <HugeiconsIcon icon={PlugIcon} size={13} strokeWidth={1.75} />
                 <span>OpenAI Compatible</span>
               </div>
@@ -415,7 +418,7 @@ function ModelDropdown() {
               <ProviderConfigureCTA providerId={activeProvider as ProviderId} />
             ) : null}
             {filtered.length === 0 ? (
-              <div className="flex items-center justify-center px-4 py-10 text-xs text-muted-foreground/70">
+              <div className="flex items-center justify-center px-4 py-10 text-xs text-muted-foreground">
                 {tab === "favorites"
                   ? "No favorites yet — star a model to pin it here."
                   : tab === "recent"
@@ -479,7 +482,7 @@ function TabButton({
       <HugeiconsIcon icon={icon} size={12} strokeWidth={1.75} />
       {label}
       {count != null ? (
-        <span className="rounded-full bg-muted/60 px-1.5 text-[9.5px] tabular-nums text-muted-foreground">
+        <span className="rounded-full bg-muted/60 px-1.5 text-[10.5px] tabular-nums text-muted-foreground">
           {count}
         </span>
       ) : null}
@@ -510,7 +513,7 @@ function ProviderPill({
         active
           ? "bg-accent text-foreground after:absolute after:right-0 after:top-1.5 after:bottom-1.5 after:w-[2px] after:rounded-full after:bg-primary after:content-['']"
           : muted
-            ? "text-muted-foreground/50 hover:bg-accent/40 hover:text-foreground"
+            ? "text-muted-foreground hover:bg-accent/40 hover:text-foreground"
             : "text-muted-foreground hover:bg-accent/40 hover:text-foreground",
       )}
     >
@@ -523,7 +526,7 @@ function ProviderHeader({ providerId }: { providerId: ProviderId }) {
   const p = PROVIDERS.find((x) => x.id === providerId);
   if (!p) return null;
   return (
-    <div className="flex items-center gap-1.5 px-3 pt-1 pb-1.5 text-[11px] font-medium tracking-tight text-muted-foreground/90">
+    <div className="flex items-center gap-1.5 px-3 pt-1 pb-1.5 text-[11px] font-medium tracking-tight text-muted-foreground">
       <HugeiconsIcon
         icon={PROVIDER_ICON[p.id]}
         size={13}
@@ -547,7 +550,7 @@ function ProviderConfigureCTA({ providerId }: { providerId: ProviderId }) {
       <span className="flex-1 truncate">
         Configure {p.label} to use these models.
       </span>
-      <span className="shrink-0 text-[10px] underline-offset-2 group-hover:underline">
+      <span className="shrink-0 text-[10.5px] underline-offset-2 group-hover:underline">
         Open
       </span>
     </button>
@@ -595,7 +598,7 @@ function ModelRow({
           "shrink-0 rounded p-0.5 transition-colors",
           favorite
             ? "text-amber-500"
-            : "text-muted-foreground/40 hover:text-amber-500",
+            : "text-muted-foreground hover:text-amber-500",
         )}
       >
         <HugeiconsIcon
@@ -611,7 +614,7 @@ function ModelRow({
           icon={PROVIDER_ICON[model.provider]}
           size={13}
           strokeWidth={1.5}
-          className="shrink-0 text-muted-foreground/70"
+          className="shrink-0 text-muted-foreground"
         />
       ) : null}
 
@@ -670,7 +673,7 @@ function CapBar({
         icon={icon}
         size={10}
         strokeWidth={1.75}
-        className="text-muted-foreground/60"
+        className="text-muted-foreground"
       />
       <span className="flex items-center gap-px">
         {[1, 2, 3, 4, 5].map((i) => (

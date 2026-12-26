@@ -24,15 +24,16 @@ const SshStatusIndicator = lazy(() => import("./SshStatusIndicator"));
 type Props = {
   cwd: string | null;
   filePath?: string | null;
+  emptyLabel?: string | null;
   home: string | null;
   onCd: (path: string) => void;
   onWorkspaceChange: (env: WorkspaceEnv) => void;
   sshHost?: string | null;
   onReconnectSsh?: (host: string) => void;
   onOpenMini: () => void;
-  /** Opens the panel, or Settings > Models when no API key is loaded. */
+  /** Opens the AI panel. */
   onOpenAi: () => void;
-  /** Only rendered when the AI panel is open and a key is loaded. */
+  /** Without a key or local model the bar shows no AI controls. */
   hasComposer: boolean;
   privateActive: boolean;
 };
@@ -40,6 +41,7 @@ type Props = {
 export function StatusBar({
   cwd,
   filePath,
+  emptyLabel,
   home,
   onCd,
   onWorkspaceChange,
@@ -53,7 +55,7 @@ export function StatusBar({
   const panelOpen = useChatStore((s) => s.panelOpen);
 
   return (
-    <footer className="flex h-8 shrink-0 items-center justify-between gap-3 pl-3 pr-4 text-[11px]">
+    <footer className="flex h-8 shrink-0 items-center justify-between gap-3 px-3 text-[11px]">
       <div className="flex min-w-0 flex-1 items-center gap-2">
         <WorkspaceEnvSelector onSelect={onWorkspaceChange} />
         {sshHost && onReconnectSsh ? (
@@ -61,7 +63,13 @@ export function StatusBar({
             <SshStatusIndicator host={sshHost} onReconnect={onReconnectSsh} />
           </Suspense>
         ) : null}
-        <CwdBreadcrumb cwd={cwd} filePath={filePath} home={home} onCd={onCd} />
+        <CwdBreadcrumb
+          cwd={cwd}
+          filePath={filePath}
+          emptyLabel={emptyLabel}
+          home={home}
+          onCd={onCd}
+        />
         <LspStatusPill filePath={filePath ?? null} />
         <DiagnosticsBadge filePath={filePath ?? null} />
         {privateActive ? (
@@ -85,7 +93,7 @@ export function StatusBar({
       <div className="flex shrink-0 items-center gap-1.5">
         <OrchestraPill />
         <AgentStatusPill onClick={onOpenMini} />
-        {panelOpen && hasComposer ? (
+        {!hasComposer ? null : panelOpen ? (
           <AiStatusBarControls />
         ) : (
           <AiOpenButton onOpen={onOpenAi} />

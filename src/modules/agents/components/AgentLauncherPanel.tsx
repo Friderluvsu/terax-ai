@@ -120,7 +120,7 @@ export function AgentLauncherPanel({ onBack, onLaunch }: Props) {
           <div className="text-[13px] font-medium text-foreground">
             Launch agents
           </div>
-          <div className="text-[10px] text-muted-foreground">
+          <div className="text-[10.5px] text-muted-foreground">
             One workspace, up to four panes
           </div>
         </div>
@@ -137,7 +137,7 @@ export function AgentLauncherPanel({ onBack, onLaunch }: Props) {
               aria-pressed={selected}
               onClick={() => selectAgent(agent.id)}
               className={cn(
-                "flex min-w-0 items-center gap-2 rounded-xl border px-2.5 py-2 text-left transition-colors outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/25 disabled:pointer-events-none disabled:opacity-50",
+                "flex min-w-0 items-center gap-2 rounded-xl border px-2.5 py-2 text-left transition-colors outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50",
                 selected
                   ? "border-primary/35 bg-primary/10 text-foreground"
                   : "border-transparent bg-foreground/[0.035] text-muted-foreground hover:bg-accent hover:text-foreground",
@@ -173,7 +173,7 @@ export function AgentLauncherPanel({ onBack, onLaunch }: Props) {
               aria-pressed={instances === count}
               onClick={() => setInstances(count)}
               className={cn(
-                "flex h-9 items-center justify-center gap-1.5 rounded-xl border text-xs font-medium transition-colors outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/25 disabled:pointer-events-none disabled:opacity-50",
+                "flex h-9 items-center justify-center gap-1.5 rounded-xl border text-xs font-medium transition-colors outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50",
                 instances === count
                   ? "border-primary/35 bg-primary/10 text-foreground"
                   : "border-border/60 bg-background/30 text-muted-foreground hover:bg-accent hover:text-foreground",
@@ -200,7 +200,7 @@ export function AgentLauncherPanel({ onBack, onLaunch }: Props) {
             disabled={
               !hydrated || command === DEFAULT_AGENT_LAUNCH_COMMANDS[agentId]
             }
-            className="ml-auto flex items-center gap-1 rounded-md px-1 text-[10px] text-muted-foreground transition-colors hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
+            className="ml-auto flex items-center gap-1 rounded-md px-1 text-[10.5px] text-muted-foreground transition-colors hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
             title={`Reset to ${launcher.defaultCommand}`}
           >
             <HugeiconsIcon icon={Refresh01Icon} size={11} strokeWidth={1.75} />
@@ -227,7 +227,7 @@ export function AgentLauncherPanel({ onBack, onLaunch }: Props) {
         />
         <div
           className={cn(
-            "mt-1 min-h-4 text-[10px]",
+            "mt-1 min-h-4 text-[10.5px]",
             validation.ok ? "text-muted-foreground" : "text-destructive",
           )}
         >

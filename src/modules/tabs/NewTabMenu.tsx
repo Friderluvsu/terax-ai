@@ -14,10 +14,10 @@ import {
   PopoverAnchor,
   PopoverContent,
 } from "@/components/ui/popover";
-import { fmtShortcut, MOD_KEY, SHIFT_KEY } from "@/lib/platform";
 import { AgentLauncherPanel } from "@/modules/agents/components/AgentLauncherPanel";
 import type { AgentLaunchRequest } from "@/modules/agents/lib/launcher";
 import { useSshHosts } from "@/modules/remote";
+import { useShortcutHint } from "@/modules/shortcuts";
 import {
   AiBrowserIcon,
   ArrowRight01Icon,
@@ -58,6 +58,11 @@ export function NewTabMenu({
   onLaunchAgents,
   onNewTaskBoard,
 }: Props) {
+  const terminalHint = useShortcutHint("tab.new");
+  const blockHint = useShortcutHint("tab.newBlock");
+  const privateHint = useShortcutHint("tab.newPrivate");
+  const editorHint = useShortcutHint("tab.newEditor");
+  const previewHint = useShortcutHint("tab.newPreview");
   const [menuOpen, setMenuOpen] = useState(false);
   const sshHosts = useSshHosts(menuOpen);
   const [launcherOpen, setLauncherOpen] = useState(false);
@@ -84,7 +89,7 @@ export function NewTabMenu({
   return (
     <Popover open={launcherOpen} onOpenChange={setLauncherOpen}>
       <PopoverAnchor asChild>
-        <span className="inline-flex">
+        <span className="inline-flex shrink-0">
           <DropdownMenu open={menuOpen} onOpenChange={onMenuOpenChange}>
             <DropdownMenuTrigger asChild>
               <Button
@@ -92,6 +97,7 @@ export function NewTabMenu({
                 size="icon"
                 className="ml-1 size-6 shrink-0 rounded-full bg-foreground/[0.06] text-muted-foreground ring-1 ring-inset ring-foreground/[0.04] hover:bg-foreground/[0.12] hover:text-foreground"
                 title="New tab"
+                aria-label="New tab"
               >
                 <HugeiconsIcon icon={PlusSignIcon} size={14} strokeWidth={2} />
               </Button>
@@ -111,19 +117,19 @@ export function NewTabMenu({
                 icon={ComputerTerminal02Icon}
                 label="Terminal"
                 onSelect={onNew}
-                keys={fmtShortcut(MOD_KEY, "T")}
+                keys={terminalHint}
               />
               <Item
                 icon={ComputerTerminal02Icon}
-                label="Blocks"
+                label="Blocks terminal"
                 onSelect={onNewBlock}
-                keys={fmtShortcut(MOD_KEY, SHIFT_KEY, "T")}
+                keys={blockHint}
               />
               <Item
                 icon={IncognitoIcon}
-                label="Privacy"
+                label="Private terminal"
                 onSelect={onNewPrivate}
-                keys={fmtShortcut(MOD_KEY, "R")}
+                keys={privateHint}
               />
               <Separator />
               <Item
@@ -142,17 +148,17 @@ export function NewTabMenu({
                 icon={PencilEdit02Icon}
                 label="Editor"
                 onSelect={onNewEditor}
-                keys={fmtShortcut(MOD_KEY, "E")}
+                keys={editorHint}
               />
               <Item
                 icon={Globe02Icon}
-                label="Preview"
+                label="Web preview"
                 onSelect={onNewPreview}
-                keys={fmtShortcut(MOD_KEY, "P")}
+                keys={previewHint}
               />
               <Item
                 icon={GitBranchIcon}
-                label="Git Graph"
+                label="Commit graph"
                 onSelect={onNewGitGraph}
               />
               <Separator />

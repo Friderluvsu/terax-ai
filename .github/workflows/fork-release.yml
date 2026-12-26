@@ -1,6 +1,6 @@
 name: Fork release
 
-# Builds the fork as Terax.app (dev.terax.fork, ad-hoc signed) and packages the
+# Builds the fork as "Terax.app" (dev.terax.fork, ad-hoc signed) and packages the
 # DMG on a GitHub macOS runner and publishes it as a GitHub prerelease
 # (fork-v<version>). Run it from the Actions tab, or push a `fork-v*` tag.
 # No workflow artifacts are kept.

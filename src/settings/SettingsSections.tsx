@@ -86,17 +86,17 @@ export function SettingsNav({
       value={active}
       onValueChange={(v) => onChange(v as SettingsTab)}
       orientation="horizontal"
-      className="flex-1 items-center"
+      className="min-w-0 flex-1 items-center overflow-x-auto"
       data-tauri-drag-region={dragRegion || undefined}
     >
-      <TabsList className="mx-auto h-7 bg-muted/40 px-2">
+      <TabsList className="mx-auto h-8 shrink-0 bg-muted/40 px-1">
         {SECTIONS.map((t) => (
           <TabsTrigger
             key={t.id}
             value={t.id}
-            className="h-6 gap-1.5 px-2.5 text-[11.5px]"
+            className="h-6 gap-1.5 px-2.5 text-[12px]"
           >
-            <HugeiconsIcon icon={t.icon} size={12} strokeWidth={1.75} />
+            <HugeiconsIcon icon={t.icon} size={13} strokeWidth={1.75} />
             <span>{t.label}</span>
           </TabsTrigger>
         ))}
@@ -108,7 +108,11 @@ export function SettingsNav({
 export function SettingsContent({ active }: { active: SettingsTab }) {
   const ActiveSection = SECTIONS.find((t) => t.id === active)?.component;
   return (
-    <main className="min-h-0 flex-1 overflow-y-auto px-8 pt-6 pb-7 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+    <main
+      // Remounted per section: it starts at the top and fades in.
+      key={active}
+      className="terax-view-in min-h-0 flex-1 overflow-y-auto px-8 pt-6 pb-7 "
+    >
       <div className="mx-auto w-full max-w-160">
         {ActiveSection && <ActiveSection />}
       </div>

@@ -3,7 +3,11 @@ import { create } from "zustand";
 
 export type AgentPhase = "working" | "attention" | "finished" | "idle";
 
-type AgentSignal = { id: number; kind: string; agent?: string | null };
+type AgentSignal = {
+  id: number;
+  kind: string;
+  agent?: string | null;
+};
 
 type AgentActivityStore = {
   phases: Record<number, AgentPhase>;
@@ -88,32 +92,60 @@ export function phaseForSignal(
   }
 }
 
+type AgentSignalHandler = (signal: AgentSignal) => void;
+const signalHandlers = new Set<AgentSignalHandler>();
+
+/**
+ * Subscribes to every raw detector signal through the single shared native
+ * `terax:agent-signal` listener (the activity store has already applied the
+ * signal when handlers run). One listener serves the tab icons and the
+ * notification bridge instead of one IPC subscription each.
+ */
+export function subscribeAgentSignals(handler: AgentSignalHandler): () => void {
+  signalHandlers.add(handler);
+  void ensureAgentActivityListener().catch(() => {});
+  return () => {
+    signalHandlers.delete(handler);
+  };
+}
+
+function applySignal(payload: AgentSignal): void {
+  const { id, agent } = payload;
+  const action = phaseForSignal(payload.kind);
+  if (action === null) return;
+  clearFinishedTimer(id);
+  const store = useAgentActivityStore.getState();
+  if (action === "exited") {
+    store.clear(id);
+    return;
+  }
+  // The agent name only rides the `started` signal (incl. self-arm).
+  if (agent) store.setAgent(id, agent);
+  store.setPhase(id, action);
+  if (action === "finished") {
+    finishedTimers.set(
+      id,
+      setTimeout(() => {
+        finishedTimers.delete(id);
+        const s = useAgentActivityStore.getState();
+        if (s.phases[id] === "finished") s.setPhase(id, "idle");
+      }, FINISHED_TTL_MS),
+    );
+  }
+}
+
 // The Rust detector arms via the Claude Code / Codex / Antigravity OSC 777 marker and
 // reports per-pty lifecycle: started, working, attention, finished, exited.
 export function ensureAgentActivityListener(): Promise<void> {
   if (listenerReady) return listenerReady;
   listenerReady = listen<AgentSignal>("terax:agent-signal", (e) => {
-    const { id, agent } = e.payload;
-    const action = phaseForSignal(e.payload.kind);
-    if (action === null) return;
-    clearFinishedTimer(id);
-    const store = useAgentActivityStore.getState();
-    if (action === "exited") {
-      store.clear(id);
-      return;
-    }
-    // The agent name only rides the `started` signal (incl. self-arm).
-    if (agent) store.setAgent(id, agent);
-    store.setPhase(id, action);
-    if (action === "finished") {
-      finishedTimers.set(
-        id,
-        setTimeout(() => {
-          finishedTimers.delete(id);
-          const s = useAgentActivityStore.getState();
-          if (s.phases[id] === "finished") s.setPhase(id, "idle");
-        }, FINISHED_TTL_MS),
-      );
+    applySignal(e.payload);
+    for (const handler of signalHandlers) {
+      try {
+        handler(e.payload);
+      } catch (error) {
+        console.error("[terax] agent signal handler failed:", error);
+      }
     }
   }).then(
     () => {},
@@ -127,46 +159,4 @@ export function ensureAgentActivityListener(): Promise<void> {
 
 export function isAgentActivePty(ptyId: number): boolean {
   return ptyId in useAgentActivityStore.getState().phases;
-}
-
-export type AgentTabStatus = {
-  state: "attention" | "working" | "finished" | "idle" | null;
-  // The running agent's name when its brand icon should be shown.
-  agent: string | null;
-};
-
-// Highest-severity phase across the tab's ptys wins: attention > working >
-// finished > idle. Surface an agent name for working and acknowledged idle
-// sessions so the tab keeps the active agent's brand icon.
-export function tabAgentStatus(
-  phases: Record<number, AgentPhase>,
-  agents: Record<number, string>,
-  ptyIds: readonly number[],
-): AgentTabStatus {
-  let attention = false;
-  let working = false;
-  let finished = false;
-  let idle = false;
-  let workingAgent: string | null = null;
-  let idleAgent: string | null = null;
-  for (const id of ptyIds) {
-    const phase = phases[id];
-    if (phase === "attention") attention = true;
-    else if (phase === "working") {
-      working = true;
-      workingAgent ??= agents[id] ?? null;
-    } else if (phase === "finished") finished = true;
-    else if (phase === "idle") {
-      const agent = agents[id];
-      if (agent) {
-        idle = true;
-        idleAgent ??= agent;
-      }
-    }
-  }
-  if (attention) return { state: "attention", agent: null };
-  if (working) return { state: "working", agent: workingAgent };
-  if (finished) return { state: "finished", agent: null };
-  if (idle) return { state: "idle", agent: idleAgent };
-  return { state: null, agent: null };
 }

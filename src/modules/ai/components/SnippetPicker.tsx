@@ -33,7 +33,7 @@ export function SnippetPickerContent({
       onOpenAutoFocus={(e) => e.preventDefault()}
       onCloseAutoFocus={(e) => e.preventDefault()}
       onMouseDown={(e) => e.preventDefault()}
-      className="w-72 overflow-hidden rounded-lg border border-border/60 bg-popover/95 p-0 shadow-xl backdrop-blur-xl"
+      className="w-72 overflow-hidden rounded-lg border border-border/60 bg-popover p-0 shadow-xl"
     >
       {items.length === 0 ? (
         <div className="px-3 py-2.5 text-[11px] text-muted-foreground">
@@ -132,7 +132,7 @@ export function SnippetPickerContent({
 
 function SectionHeader({ label }: { label: string }) {
   return (
-    <div className="px-2 pt-1.5 pb-1 text-[10px] font-medium uppercase tracking-wide text-muted-foreground/70">
+    <div className="px-2 pt-1.5 pb-1 text-[10.5px] font-medium uppercase tracking-wide text-muted-foreground">
       {label}
     </div>
   );

@@ -4,6 +4,7 @@ import { IS_MAC, USE_CUSTOM_WINDOW_CONTROLS } from "@/lib/platform";
 import { parseSettingsSection } from "@/modules/settings/openSettings";
 import type { SettingsTab } from "@/modules/settings/openSettingsWindow";
 import { usePreferencesStore } from "@/modules/settings/preferences";
+import { WindowActivityBridge } from "@/modules/theme";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { useEffect, useState } from "react";
 import { SettingsContent, SettingsNav } from "./SettingsSections";
@@ -16,13 +17,22 @@ function readInitialTab(): SettingsTab {
 
 /** Standalone Settings window (settings.html). The main window shows the same
  *  sections as a tab through `EmbeddedSettings`. */
-export function SettingsApp() {
+export function SettingsApp({
+  onFirstCommit,
+}: {
+  onFirstCommit?: () => void;
+} = {}) {
   const [active, setActive] = useState<SettingsTab>(readInitialTab);
   const init = usePreferencesStore((s) => s.init);
 
   useEffect(() => {
     void init();
   }, [init]);
+
+  const [firstCommit] = useState(() => onFirstCommit);
+  useEffect(() => {
+    firstCommit?.();
+  }, [firstCommit]);
 
   useEffect(() => {
     const unlistenPromise = getCurrentWebviewWindow().listen<string>(
@@ -48,6 +58,7 @@ export function SettingsApp() {
         <SettingsNav active={active} onChange={setActive} dragRegion />
         {USE_CUSTOM_WINDOW_CONTROLS && <WindowControls closeOnly />}
       </header>
+      <WindowActivityBridge />
       <Toaster position="bottom-right" />
       <SettingsContent active={active} />
     </div>

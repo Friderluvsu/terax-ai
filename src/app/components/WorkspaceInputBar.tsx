@@ -253,7 +253,7 @@ function SegButton({
         "relative z-10 flex items-center justify-center gap-1 rounded-[4px] px-2 py-[2.5px] font-medium transition-colors",
         active
           ? "text-foreground/90"
-          : "text-muted-foreground/70 hover:text-foreground",
+          : "text-muted-foreground hover:text-foreground",
       )}
     >
       <HugeiconsIcon icon={icon} size={11} strokeWidth={1.75} />

@@ -17,7 +17,7 @@ source scripts/fork/agent-env.sh
 | `pnpm dev` | Run only Vite; native IPC requires the Tauri app |
 | `pnpm fork:build` | Build the fork's macOS application bundle |
 | `pnpm fork:release` | Build, ad-hoc sign and package `release/Terax-<version>-<arch>.dmg` |
-| `pnpm fork:release --install` | Also install the release into `/Applications/Terax.app` |
+| `pnpm fork:release --install` | Also install the release into `/Applications/Terax.app`, over an earlier fork build |
 | `pnpm build:cli` | Build the release CLI sidecar |
 | `pnpm build:cli:dev` | Build the development CLI sidecar |
 
@@ -44,6 +44,8 @@ cargo test --locked
 ```
 
 See [FORK.md](../FORK.md) for the accepted warning baseline and [the testing guide](../docs/contributing/testing.md) for subsystem requirements. Format only touched files.
+
+To try the phone's Agents view without a real agent, run `python3 scripts/fork/fake-agent.py [demo|work|permission|ask]` in a terminal of the running app. It sends the hook calls Claude Code sends, writes a matching transcript, and draws Claude-style menus, so permission requests, questions, working cards and ended agents all appear on the phone (`--help` for details).
 
 ## Size and performance diagnostics
 

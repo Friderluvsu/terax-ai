@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# Build the fork as "Terax.app" (identifier dev.terax.fork) with ad-hoc signing
-# and package it as release/Terax-<version>-<arch>.dmg.
-# `--install` also copies it to /Applications, refusing to overwrite a different
-# app (for example the stock Terax, identifier app.crynta.terax).
+# Build the fork as "Terax.app" (identifier dev.terax.fork) with ad-hoc
+# signing and package it as release/Terax-<version>-<arch>.dmg.
+# `--install` also copies it to /Applications, replacing an earlier build of the
+# fork. It refuses to overwrite a bundle with another identifier, such as the
+# stock Terax (app.crynta.terax).
 set -euo pipefail
 
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"

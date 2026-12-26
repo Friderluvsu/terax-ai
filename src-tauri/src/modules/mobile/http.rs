@@ -1,4 +1,6 @@
-use std::io::{BufRead, Read, Write};
+use std::io::{BufRead, ErrorKind, Read, Write};
+use std::net::TcpStream;
+use std::time::{Duration, Instant};
 
 pub const MAX_HEAD_BYTES: usize = 8 * 1024;
 pub const MAX_BODY_BYTES: usize = 64 * 1024;
@@ -19,16 +21,6 @@ impl Request {
             .find(|(key, _)| key.eq_ignore_ascii_case(name))
             .map(|(_, value)| value.as_str())
     }
-
-    pub fn authorization(&self) -> Option<(&str, &str)> {
-        let (scheme, value) = self.header("authorization")?.split_once(' ')?;
-        Some((scheme, value.trim()))
-    }
-
-    pub fn bearer_token(&self) -> Option<&str> {
-        let (scheme, token) = self.authorization()?;
-        scheme.eq_ignore_ascii_case("bearer").then_some(token)
-    }
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -38,6 +30,8 @@ pub enum HttpError {
     HeadTooLarge,
     BodyTooLarge,
     Unsupported,
+    /// The client took too long to send its request.
+    TimedOut,
 }
 
 impl HttpError {
@@ -47,7 +41,55 @@ impl HttpError {
             HttpError::HeadTooLarge => 431,
             HttpError::BodyTooLarge => 413,
             HttpError::Unsupported => 501,
+            HttpError::TimedOut => 408,
         }
+    }
+}
+
+fn io_error(error: std::io::Error) -> HttpError {
+    match error.kind() {
+        ErrorKind::TimedOut | ErrorKind::WouldBlock => HttpError::TimedOut,
+        _ => HttpError::Malformed,
+    }
+}
+
+/// A source whose next read can be bounded in time.
+pub trait ReadTimeout {
+    fn limit_read(&self, timeout: Duration) -> std::io::Result<()>;
+}
+
+impl ReadTimeout for &TcpStream {
+    fn limit_read(&self, timeout: Duration) -> std::io::Result<()> {
+        self.set_read_timeout(Some(timeout))
+    }
+}
+
+/// Bounds the whole request, not only each read: a client sending a byte just
+/// before every read timeout would otherwise hold its connection slot forever.
+pub struct Deadline<R> {
+    inner: R,
+    deadline: Instant,
+    per_read: Duration,
+}
+
+impl<R> Deadline<R> {
+    pub fn new(inner: R, total: Duration, per_read: Duration) -> Self {
+        Self {
+            inner,
+            deadline: Instant::now() + total,
+            per_read,
+        }
+    }
+}
+
+impl<R: Read + ReadTimeout> Read for Deadline<R> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        let left = self.deadline.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            return Err(ErrorKind::TimedOut.into());
+        }
+        self.inner.limit_read(left.min(self.per_read))?;
+        self.inner.read(buf)
     }
 }
 
@@ -113,9 +155,7 @@ pub fn read_request(reader: &mut impl BufRead) -> Result<Request, HttpError> {
         return Err(HttpError::BodyTooLarge);
     }
     request.body = vec![0; length];
-    reader
-        .read_exact(&mut request.body)
-        .map_err(|_| HttpError::Malformed)?;
+    reader.read_exact(&mut request.body).map_err(io_error)?;
     Ok(request)
 }
 
@@ -135,9 +175,7 @@ fn read_chunked(reader: &mut impl BufRead) -> Result<Vec<u8>, HttpError> {
         }
         let start = body.len();
         body.resize(start + size, 0);
-        reader
-            .read_exact(&mut body[start..])
-            .map_err(|_| HttpError::Malformed)?;
+        reader.read_exact(&mut body[start..]).map_err(io_error)?;
         if !read_line(reader, &mut line_bytes)?.is_empty() {
             return Err(HttpError::Malformed);
         }
@@ -151,7 +189,7 @@ fn read_line(reader: &mut impl BufRead, head_bytes: &mut usize) -> Result<String
         .by_ref()
         .take(remaining as u64 + 1)
         .read_until(b'\n', &mut line)
-        .map_err(|_| HttpError::Malformed)?;
+        .map_err(io_error)?;
     *head_bytes += line.len();
     if *head_bytes > MAX_HEAD_BYTES {
         return Err(HttpError::HeadTooLarge);
@@ -177,6 +215,7 @@ pub fn reason(status: u16) -> &'static str {
         403 => "Forbidden",
         404 => "Not Found",
         405 => "Method Not Allowed",
+        408 => "Request Timeout",
         413 => "Payload Too Large",
         429 => "Too Many Requests",
         431 => "Request Header Fields Too Large",
@@ -189,25 +228,57 @@ pub fn reason(status: u16) -> &'static str {
 }
 
 const CSP: &str = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; \
-img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors https://web.telegram.org";
+img-src 'self' data:; font-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'";
+
+pub const WOFF2: &str = "font/woff2";
+
+/// Everything is fetched fresh except fonts, which never change under one name and are the only
+/// sizeable files a phone fetches more than once.
+fn cache_control(content_type: &str) -> &'static str {
+    if content_type == WOFF2 {
+        "private, max-age=604800, immutable"
+    } else {
+        "no-store"
+    }
+}
+
+/// Who may show the page in a frame. Telegram Web runs a Mini App in an
+/// iframe, so it may while Telegram sign-in is on; otherwise nobody may.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Framing {
+    #[default]
+    Deny,
+    Telegram,
+}
+
+/// The framing headers for `framing`, each line ending in CRLF.
+pub fn framing_headers(framing: Framing) -> &'static str {
+    match framing {
+        Framing::Deny => "Content-Security-Policy: CSP_PLACEHOLDER; frame-ancestors 'none'\r\nX-Frame-Options: DENY\r\n",
+        Framing::Telegram => "Content-Security-Policy: CSP_PLACEHOLDER; frame-ancestors https://web.telegram.org\r\n",
+    }
+}
 
 pub fn write_response(
     writer: &mut impl Write,
     status: u16,
     content_type: &str,
     body: &[u8],
+    framing: Framing,
 ) -> std::io::Result<()> {
+    let framing = framing_headers(framing).replace("CSP_PLACEHOLDER", CSP);
     let head = format!(
         "HTTP/1.1 {status} {}\r\n\
 Content-Type: {content_type}\r\n\
 Content-Length: {}\r\n\
-Cache-Control: no-store\r\n\
-Content-Security-Policy: {CSP}\r\n\
+Cache-Control: {}\r\n\
+{framing}\
 X-Content-Type-Options: nosniff\r\n\
 Referrer-Policy: no-referrer\r\n\
 Connection: close\r\n\r\n",
         reason(status),
         body.len(),
+        cache_control(content_type),
     );
     writer.write_all(head.as_bytes())?;
     writer.write_all(body)?;
@@ -223,14 +294,14 @@ mod tests {
     }
 
     #[test]
-    fn parses_post_with_body_and_bearer() {
+    fn parses_post_with_body_and_headers() {
         let request = parse(
-            b"POST /api/list?x=1 HTTP/1.1\r\nHost: a\r\nAuthorization: Bearer abc \r\nContent-Length: 2\r\n\r\n{}",
+            b"POST /api/rpc?x=1 HTTP/1.1\r\nHost: a\r\nX-Terax-Session: abc \r\nContent-Length: 2\r\n\r\n{}",
         )
         .expect("request");
         assert_eq!(request.method, "POST");
-        assert_eq!(request.path, "/api/list");
-        assert_eq!(request.bearer_token(), Some("abc"));
+        assert_eq!(request.path, "/api/rpc");
+        assert_eq!(request.header("x-terax-session"), Some("abc"));
         assert_eq!(request.body, b"{}");
     }
 
@@ -269,6 +340,72 @@ mod tests {
         );
     }
 
+    /// Sends one byte per read, each just inside the read timeout.
+    struct Trickle {
+        data: Vec<u8>,
+        sent: usize,
+        delay: Duration,
+        limits: std::cell::RefCell<Vec<Duration>>,
+    }
+
+    impl Read for Trickle {
+        fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+            std::thread::sleep(self.delay);
+            let Some(byte) = self.data.get(self.sent) else {
+                return Ok(0);
+            };
+            buf[0] = *byte;
+            self.sent += 1;
+            Ok(1)
+        }
+    }
+
+    impl ReadTimeout for Trickle {
+        fn limit_read(&self, timeout: Duration) -> std::io::Result<()> {
+            self.limits.borrow_mut().push(timeout);
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn a_slow_client_runs_out_of_time_for_the_whole_request() {
+        let mut raw = b"POST /api/rpc HTTP/1.1\r\nContent-Length: 64\r\n\r\n".to_vec();
+        raw.extend_from_slice(&[b'x'; 64]);
+        let trickle = Trickle {
+            data: raw,
+            sent: 0,
+            delay: Duration::from_millis(2),
+            limits: Default::default(),
+        };
+        let total = Duration::from_millis(60);
+        let per_read = Duration::from_millis(40);
+        let mut reader = std::io::BufReader::new(Deadline::new(trickle, total, per_read));
+        let started = Instant::now();
+        assert_eq!(read_request(&mut reader).unwrap_err(), HttpError::TimedOut);
+        assert!(started.elapsed() < Duration::from_secs(2));
+        let deadline = reader.into_inner();
+        assert!(deadline.inner.sent < deadline.inner.data.len());
+        let limits = deadline.inner.limits.borrow();
+        assert!(limits.iter().all(|limit| *limit <= per_read));
+        assert!(limits.last().is_some_and(|limit| *limit < per_read));
+    }
+
+    #[test]
+    fn a_prompt_client_is_read_whole() {
+        let trickle = Trickle {
+            data: b"GET / HTTP/1.1\r\n\r\n".to_vec(),
+            sent: 0,
+            delay: Duration::ZERO,
+            limits: Default::default(),
+        };
+        let mut reader = std::io::BufReader::new(Deadline::new(
+            trickle,
+            Duration::from_secs(5),
+            Duration::from_secs(1),
+        ));
+        assert_eq!(read_request(&mut reader).unwrap().path, "/");
+    }
+
     #[test]
     fn decodes_chunked_bodies_within_limits() {
         let request = parse(
@@ -296,37 +433,40 @@ mod tests {
         );
     }
 
-    #[test]
-    fn bearer_requires_the_scheme() {
-        let request =
-            parse(b"GET / HTTP/1.1\r\nAuthorization: Basic abc\r\n\r\n").expect("request");
-        assert_eq!(request.bearer_token(), None);
-        assert_eq!(request.authorization(), Some(("Basic", "abc")));
-        let request = parse(b"GET / HTTP/1.1\r\nAuthorization: Bearer\r\n\r\n").expect("request");
-        assert_eq!(request.authorization(), None);
-    }
-
-    #[test]
-    fn telegram_init_data_fits_in_the_head() {
-        let init_data = "a".repeat(4 * 1024);
-        let raw = format!(
-            "POST /api/list HTTP/1.1\r\nHost: term.svvs.dev\r\nUser-Agent: {}\r\nAuthorization: tma {init_data}\r\nContent-Length: 0\r\n\r\n",
-            "u".repeat(512)
-        );
-        let request = parse(raw.as_bytes()).expect("request");
-        assert_eq!(request.authorization(), Some(("tma", init_data.as_str())));
-        assert_eq!(request.bearer_token(), None);
-    }
-
-    #[test]
-    fn responses_allow_framing_only_by_telegram_web() {
+    fn head(framing: Framing) -> String {
         let mut out = Vec::new();
-        write_response(&mut out, 403, "application/json", b"{}").expect("write");
-        let head = String::from_utf8(out).expect("utf8");
-        assert!(head.starts_with("HTTP/1.1 403 Forbidden\r\n"));
-        assert!(head.contains("frame-ancestors https://web.telegram.org\r\n"));
-        assert!(!head.contains("frame-ancestors 'none'"));
-        assert!(!head.to_ascii_lowercase().contains("x-frame-options"));
-        assert!(head.contains("script-src 'self';"));
+        write_response(&mut out, 200, "text/html", b"x", framing).unwrap();
+        String::from_utf8(out).unwrap()
+    }
+
+    #[test]
+    fn framing_follows_telegram_sign_in() {
+        let denied = head(Framing::Deny);
+        assert!(denied.contains("frame-ancestors 'none'\r\n"));
+        assert!(denied.contains("X-Frame-Options: DENY\r\n"));
+        assert!(!denied.contains("telegram"));
+        let telegram = head(Framing::Telegram);
+        assert!(telegram.contains("frame-ancestors https://web.telegram.org\r\n"));
+        assert!(!telegram.contains("X-Frame-Options"));
+        assert!(!telegram.contains("'none'\r\n"));
+        for head in [&denied, &telegram] {
+            assert_eq!(head.matches("Content-Security-Policy:").count(), 1);
+            assert!(head.contains("default-src 'none'; script-src 'self'"));
+            assert!(head.contains("X-Content-Type-Options: nosniff\r\n"));
+            assert!(head.ends_with("\r\n\r\nx"));
+        }
+        assert_eq!(Framing::default(), Framing::Deny);
+    }
+
+    #[test]
+    fn only_fonts_are_cached_and_the_policy_allows_them() {
+        let mut out = Vec::new();
+        write_response(&mut out, 200, WOFF2, b"wOF2", Framing::Deny).unwrap();
+        let font = String::from_utf8(out).unwrap();
+        assert!(font.contains("Content-Type: font/woff2\r\n"));
+        assert!(font.contains("Cache-Control: private, max-age=604800, immutable\r\n"));
+        assert!(font.contains("font-src 'self'"));
+        let page = head(Framing::Deny);
+        assert!(page.contains("Cache-Control: no-store\r\n"));
     }
 }

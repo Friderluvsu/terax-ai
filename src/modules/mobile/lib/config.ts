@@ -1,121 +1,206 @@
-export type MobileMode = "quick" | "relay";
+import type { MobileTransport } from "@/modules/settings/store";
+import type { MobileStatus } from "./status";
 
-export type MobileConfig = {
-  mode: MobileMode;
-  relayHost: string;
-  relayPort: number;
+/** The preferences phone access is configured from. */
+export type MobilePrefs = {
+  mobileTransport: MobileTransport;
+  mobileRelayHost: string;
+  mobileRelaySshPort: number | null;
+  mobileRelayRemotePort: number;
+  mobileRelayPublicUrl: string;
+  mobileTelegramOwnerId: string;
+  mobileTelegramSignIn: boolean;
+  mobileAlertsApp: boolean;
+  mobileAlertsTelegram: boolean;
+};
+
+export type RelayConfig = {
+  host: string;
+  sshPort: number | null;
+  remotePort: number;
   publicUrl: string;
-  telegramOwnerId: string;
-  telegramAlerts: boolean;
 };
 
-export type MobileStartOptions = {
-  relay: { host: string; remotePort: number; publicUrl: string } | null;
-  telegramOwnerId: number | null;
+/** `mobile_start`'s `config` argument. */
+export type MobileStartConfig = {
+  transport: MobileTransport;
+  relay: RelayConfig | null;
 };
 
-export const DEFAULT_MOBILE_CONFIG: MobileConfig = {
-  mode: "quick",
-  relayHost: "",
-  relayPort: 8770,
-  publicUrl: "",
-  telegramOwnerId: "",
-  telegramAlerts: true,
-};
+export type RelayField = "host" | "sshPort" | "remotePort" | "publicUrl";
+export type RelayErrors = Partial<Record<RelayField, string>>;
 
-const STORAGE_KEY = "terax:mobile-config";
-const HOST = /^[A-Za-z0-9._@-]{1,253}$/;
+const MAX_HOST = 253;
+const MAX_URL = 2048;
+const HOST = /^[A-Za-z0-9._@-]+$/;
+const AUTHORITY = /^[A-Za-z0-9][A-Za-z0-9.-]*(:(\d{1,5}))?$/;
 const OWNER_ID = /^\d{1,15}$/;
 
-export function relayErrors(config: MobileConfig): string | null {
-  if (!HOST.test(config.relayHost) || config.relayHost.startsWith("-")) {
-    return "Enter an SSH host from ~/.ssh/config, for example oracle";
+/** The relay's public URL as a bare https origin, or null when it is not one. */
+export function normalizePublicUrl(url: string): string | null {
+  const value = url.trim();
+  if (value.length > MAX_URL || !value.startsWith("https://")) return null;
+  const authority = value.slice("https://".length).replace(/\/+$/, "");
+  const match = AUTHORITY.exec(authority);
+  if (!match) return null;
+  const port = match[2];
+  if (port !== undefined && (Number(port) < 1 || Number(port) > 65535)) {
+    return null;
   }
-  if (
-    !Number.isInteger(config.relayPort) ||
-    config.relayPort < 1024 ||
-    config.relayPort > 65535
+  return `https://${authority}`;
+}
+
+/** What is wrong with each relay field, worded for the form; empty when the relay can start. */
+export function relayErrors(prefs: MobilePrefs): RelayErrors {
+  const errors: RelayErrors = {};
+  const host = prefs.mobileRelayHost.trim();
+  if (host === "") {
+    errors.host = "Enter the server: an alias from ~/.ssh/config or user@host.";
+  } else if (
+    host.length > MAX_HOST ||
+    host.startsWith("-") ||
+    !HOST.test(host)
   ) {
-    return "Remote port must be between 1024 and 65535";
+    errors.host =
+      "Use letters, digits, dots, dashes, underscores and @ only, for example oracle or ubuntu@1.2.3.4. Put the ssh port in its own field.";
   }
-  if (!/^https:\/\/[A-Za-z0-9.-]+(:\d+)?\/?$/.test(config.publicUrl)) {
-    return "Public URL must look like https://term.example.com";
+  const sshPort = prefs.mobileRelaySshPort;
+  if (sshPort !== null && (sshPort < 1 || sshPort > 65535)) {
+    errors.sshPort = "SSH port is between 1 and 65535, or leave it empty.";
   }
-  if (config.telegramOwnerId !== "" && !OWNER_ID.test(config.telegramOwnerId)) {
-    return "Telegram user ID is a number";
+  const remote = prefs.mobileRelayRemotePort;
+  if (!Number.isInteger(remote) || remote < 1024 || remote > 65535) {
+    errors.remotePort = "Remote port is between 1024 and 65535.";
   }
+  if (prefs.mobileRelayPublicUrl.trim() === "") {
+    errors.publicUrl = "Enter the address your server serves, https://...";
+  } else if (normalizePublicUrl(prefs.mobileRelayPublicUrl) === null) {
+    errors.publicUrl =
+      "Public URL is an https address without a path, for example https://term.example.com";
+  }
+  return errors;
+}
+
+export type StartArgs =
+  | { ok: true; args: { config: MobileStartConfig } }
+  | { ok: false; errors: RelayErrors };
+
+/** `mobile_start`'s arguments, or the relay fields to fix first. */
+export function mobileStartArgs(prefs: MobilePrefs): StartArgs {
+  if (prefs.mobileTransport !== "relay") {
+    return {
+      ok: true,
+      args: { config: { transport: "cloudflare", relay: null } },
+    };
+  }
+  const errors = relayErrors(prefs);
+  if (Object.keys(errors).length > 0) return { ok: false, errors };
+  return {
+    ok: true,
+    args: {
+      config: {
+        transport: "relay",
+        relay: {
+          host: prefs.mobileRelayHost.trim(),
+          sshPort: prefs.mobileRelaySshPort,
+          remotePort: prefs.mobileRelayRemotePort,
+          publicUrl: normalizePublicUrl(prefs.mobileRelayPublicUrl) as string,
+        },
+      },
+    },
+  };
+}
+
+/** The key the running link was started with, to tell whether a config change needs a restart. */
+export function startKey(args: { config: MobileStartConfig }): string {
+  return JSON.stringify(args.config);
+}
+
+/** Why Telegram sign-in or alerts cannot work yet, or null when they can. */
+export function telegramGap(
+  prefs: MobilePrefs,
+  tokenSet: boolean | null,
+): string | null {
+  const wanted = prefs.mobileTelegramSignIn || prefs.mobileAlertsTelegram;
+  if (!wanted || tokenSet === null) return null;
+  const owner = OWNER_ID.test(prefs.mobileTelegramOwnerId);
+  if (!tokenSet && !owner) {
+    return "Add a bot token and your Telegram user ID to use Telegram.";
+  }
+  if (!tokenSet) return "Add a bot token to use Telegram.";
+  if (!owner) return "Add your Telegram user ID to use Telegram.";
   return null;
 }
 
-export function startOptions(config: MobileConfig): MobileStartOptions | null {
-  if (config.mode !== "relay") return null;
-  return {
-    relay: {
-      host: config.relayHost,
-      remotePort: config.relayPort,
-      publicUrl: config.publicUrl.replace(/\/$/, ""),
-    },
-    telegramOwnerId: OWNER_ID.test(config.telegramOwnerId)
-      ? Number(config.telegramOwnerId)
-      : null,
-  };
-}
-
-export function parseConfig(raw: string | null): MobileConfig {
-  try {
-    const value = JSON.parse(raw ?? "{}") as Partial<MobileConfig>;
-    return {
-      mode: value.mode === "relay" ? "relay" : "quick",
-      relayHost:
-        typeof value.relayHost === "string" ? value.relayHost.trim() : "",
-      relayPort: Number.isInteger(value.relayPort)
-        ? (value.relayPort as number)
-        : DEFAULT_MOBILE_CONFIG.relayPort,
-      publicUrl:
-        typeof value.publicUrl === "string" ? value.publicUrl.trim() : "",
-      telegramOwnerId:
-        typeof value.telegramOwnerId === "string"
-          ? value.telegramOwnerId.trim()
-          : "",
-      telegramAlerts: value.telegramAlerts !== false,
-    };
-  } catch {
-    return DEFAULT_MOBILE_CONFIG;
+/** One line naming where phone access will be reachable while it is off. */
+export function describeTarget(prefs: MobilePrefs): string {
+  if (prefs.mobileTransport !== "relay") return "Private Cloudflare link";
+  if (Object.keys(relayErrors(prefs)).length > 0) {
+    return "Own server, not set up yet";
   }
+  const origin = normalizePublicUrl(prefs.mobileRelayPublicUrl) ?? "";
+  return `Own server, ${origin.slice("https://".length)}`;
 }
 
-export function loadConfig(): MobileConfig {
-  try {
-    return parseConfig(localStorage.getItem(STORAGE_KEY));
-  } catch {
-    return DEFAULT_MOBILE_CONFIG;
+export type StatusTone = "off" | "ready" | "busy" | "failed";
+
+export function statusTone(status: MobileStatus): StatusTone {
+  if (!status.running) return "off";
+  if (status.tunnel.state === "ready") return "ready";
+  if (status.tunnel.state === "starting") return "busy";
+  return "failed";
+}
+
+/** The panel's subtitle: where the link is going, what it is doing, or who is on it. */
+export function panelSubtitle(
+  status: MobileStatus,
+  prefs: MobilePrefs,
+  connected: boolean,
+): string {
+  if (!status.running) return describeTarget(prefs);
+  if (connected) return "Phone connected";
+  const { tunnel, pairing, devices } = status;
+  if (tunnel.state === "ready") {
+    if (pairing) {
+      return status.telegram.signIn
+        ? "Scan the code, or sign in from Telegram"
+        : "Scan the code with your phone camera";
+    }
+    if (devices.length > 0) {
+      return `${devices.length} paired ${devices.length === 1 ? "phone" : "phones"}`;
+    }
+    return "Show a new code to pair a phone";
   }
+  if (tunnel.state === "starting") return "Preparing secure link";
+  return "Link unavailable";
 }
 
-export function saveConfig(config: MobileConfig): void {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(config));
-  } catch {}
+/** What the link is doing while it starts: the tunnel's own progress line, else a default. */
+export function tunnelProgress(status: MobileStatus): string {
+  const { tunnel } = status;
+  if (tunnel.detail) return tunnel.detail;
+  if (tunnel.kind === "relay") return "Connecting to your server";
+  return tunnel.publicUrl
+    ? "Waiting for the address to go live"
+    : "Creating tunnel";
 }
 
-/** Where agent alerts go, or null when Telegram alerts are not set up. */
-export function telegramAlertTarget(
-  config: MobileConfig,
-): { ownerId: number; publicUrl: string } | null {
-  if (config.mode !== "relay" || !config.telegramAlerts) return null;
-  if (!OWNER_ID.test(config.telegramOwnerId) || relayErrors(config)) {
-    return null;
-  }
-  return {
-    ownerId: Number(config.telegramOwnerId),
-    publicUrl: config.publicUrl.replace(/\/$/, ""),
-  };
-}
-
-/** One line naming where phone access will be reachable. */
-export function describeTarget(config: MobileConfig): string {
-  if (config.mode !== "relay") return "Private Cloudflare link";
-  if (relayErrors(config)) return "Own domain, not set up yet";
-  const host = config.publicUrl.replace(/^https:\/\//, "").replace(/\/$/, "");
-  return config.telegramOwnerId ? `${host} · Telegram` : host;
+/**
+ * Whether the running link was started with another connection than the saved one, so applying
+ * it needs a restart. `startedWith` is the `startKey` this window started it with; after a reload
+ * it is unknown and the tunnel's kind and relay address decide.
+ */
+export function connectionChanged(
+  status: MobileStatus,
+  args: { config: MobileStartConfig },
+  startedWith: string | null,
+): boolean {
+  if (!status.running) return false;
+  if (startedWith !== null) return startedWith !== startKey(args);
+  const kind = args.config.transport === "relay" ? "relay" : "quick";
+  if (status.tunnel.kind !== kind) return true;
+  const url = status.tunnel.publicUrl;
+  return (
+    kind === "relay" && url !== null && url !== args.config.relay?.publicUrl
+  );
 }

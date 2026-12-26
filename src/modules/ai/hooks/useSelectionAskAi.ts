@@ -2,6 +2,8 @@ import { isTerminalSurfaceTarget } from "@/modules/terminal/lib/terminalSurfaceT
 import { useCallback, useEffect, useState } from "react";
 
 type Params = {
+  /** False without a key or local model: no popup and no selection reads. */
+  enabled: boolean;
   captureActiveSelection: () => string | null;
   askFromSelection: () => void;
 };
@@ -11,6 +13,7 @@ type Params = {
  * "Ask AI" popup at the pointer. Dismisses on any click outside the AI surface.
  */
 export function useSelectionAskAi({
+  enabled,
   captureActiveSelection,
   askFromSelection,
 }: Params) {
@@ -19,6 +22,10 @@ export function useSelectionAskAi({
   );
 
   useEffect(() => {
+    if (!enabled) {
+      setAskPopup(null);
+      return;
+    }
     const isInsideAi = (t: EventTarget | null) => {
       const el = t as HTMLElement | null;
       if (!el) return false;
@@ -56,7 +63,7 @@ export function useSelectionAskAi({
       document.removeEventListener("mousedown", onDown);
       document.removeEventListener("mouseup", onUp);
     };
-  }, [captureActiveSelection]);
+  }, [enabled, captureActiveSelection]);
 
   const onAskFromSelection = useCallback(() => {
     askFromSelection();

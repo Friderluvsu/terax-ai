@@ -72,6 +72,7 @@ describe("tab actions before deferred state updates commit", () => {
     });
     expect(scheduler.dispose).toHaveBeenCalledExactlyOnceWith(2);
   });
+
   it("keeps a pending new tab when closing its predecessor", () => {
     const tabs = render();
     const created = tabs.newTab();

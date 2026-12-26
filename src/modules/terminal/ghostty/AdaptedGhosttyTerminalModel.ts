@@ -1,7 +1,4 @@
-import {
-  detectTerminalLinks,
-  type TerminalTextLink,
-} from "@/modules/terminal/ghostty/core/terminalLinks";
+import type { ViewportLinkSource } from "@/modules/terminal/ghostty/core/ViewportLinkResolver";
 import type {
   PackedTerminalViewport,
   TerminalCursor,
@@ -12,6 +9,8 @@ import type {
 } from "@/modules/terminal/backend/contracts";
 import type {
   TeraxGhostty,
+  TeraxGhosttyGpuRenderState,
+  TeraxGhosttyRenderBase,
   TeraxGhosttyRenderState,
   TeraxGhosttyTerminal,
 } from "@terax/ghostty-core/adapted";
@@ -21,15 +20,47 @@ import type {
   KeyEvent,
 } from "@terax/ghostty-core/protocol";
 import { CellFlags } from "@terax/ghostty-core/protocol";
+import {
+  GPU_ATTR_SHIFT,
+  GPU_ATTR_STRIKETHROUGH,
+  GPU_ATTR_UNDERLINE_MASK,
+  GPU_ATTR_WIDE_LEAD,
+  GPU_CELL_WORDS,
+  GPU_GLYPH_BOLD,
+  GPU_GLYPH_ID_MASK,
+  GPU_GLYPH_ITALIC,
+} from "@terax/ghostty-core/adapted";
+import {
+  composeStyledScreen,
+  encodeStyledRows,
+  rgbaWordToRgb,
+  STYLE_BOLD,
+  STYLE_FAINT,
+  STYLE_ITALIC,
+  STYLE_STRIKE,
+  STYLE_UNDERLINE,
+  type StyledScreen,
+  type StyledViewport,
+} from "./core/styledViewport";
 import { PromptPresentationGate } from "./core/PromptPresentationGate";
+import { ResizePromptHold } from "./core/ResizePromptHold";
 import {
   CELL_STRIDE,
   type Rgb,
   type TerminalCellReader,
 } from "./core/packedCells";
 import { SynchronizedOutputPresentationGate } from "./core/SynchronizedOutputPresentationGate";
+import {
+  MIN_SCROLLBACK_BYTES,
+  normalizeScrollbackLines,
+  requestedScrollbackBytes,
+} from "./core/scrollbackBudget";
 import { clearTerminalBufferSequence } from "./core/terminalActions";
 import type {
+  GhosttyGpuFrame,
+  GhosttyGpuFrameOptions,
+  GhosttyGpuGlyph,
+  GhosttyRenderFormat,
   GhosttySearchStatus,
   GhosttySearchViewportSpan,
   GhosttyTerminalModelApi,
@@ -40,11 +71,10 @@ import type {
 
 const MAX_DIMENSION = 4_096;
 const MAX_CELLS = 1_048_576;
-const MIN_SCROLLBACK_BYTES = 1024 * 1024;
-const MAX_SCROLLBACK_BYTES = 64 * 1024 * 1024;
-const APPROXIMATE_BYTES_PER_SCROLLBACK_CELL = 8;
 const NO_DAMAGE: TerminalDamage = { kind: "none" };
 const FULL_DAMAGE: TerminalDamage = { kind: "full" };
+const NO_GLYPHS: readonly GhosttyGpuGlyph[] = Object.freeze([]);
+const NO_RANGES: readonly TerminalRowRange[] = Object.freeze([]);
 
 type BufferLine = {
   readonly cells: string[];
@@ -64,24 +94,26 @@ const DEFAULT_MODES: TerminalModes = Object.freeze({
   synchronizedOutput: false,
 });
 
+type AdaptedGhosttyTerminalModelOptions = GhosttyTerminalModelOptions & {
+  /** Initial scrollback byte limit when the global budget grants less than requested. */
+  readonly scrollbackByteLimit?: number;
+};
+
 /**
  * Terax-owned model adapter for the current Ghostty terminal and render-state
  * implementation. The terminal model is independent from GPU surfaces so it
  * survives RendererPool lease release and keeps parsing hidden-tab output.
+ *
+ * Each model owns a private WebAssembly instance. `dispose()` drops it, so the
+ * linear memory (scrollback included) is returned to the operating system once
+ * the caller also drops its reference to the model.
  */
 export class AdaptedGhosttyTerminalModel implements GhosttyTerminalModelApi {
   readonly backend: GhosttyTerminalModelOptions["backend"];
+  /** Scrollback bytes the configuration asks for, before the global budget. */
+  readonly requestedScrollbackBytes: number;
 
   private readonly terminal: TeraxGhosttyTerminal;
-  private plainLinks: {
-    revision: number;
-    origin: number;
-    cols: number;
-    startRow: number;
-    endRow: number;
-    offsets: number[];
-    links: TerminalTextLink[];
-  } | null = null;
   private blockMatch: { line: number; col: number; len: number } | null = null;
   private readonly directCellReader = new GhosttyRenderCellView();
   private readonly damageListeners = new Set<() => void>();
@@ -90,6 +122,10 @@ export class AdaptedGhosttyTerminalModel implements GhosttyTerminalModelApi {
   private onDispose: (() => void) | null;
   private pendingDamage: TerminalDamage = FULL_DAMAGE;
   private renderState: TeraxGhosttyRenderState | null = null;
+  private gpuState: TeraxGhosttyGpuRenderState | null = null;
+  private renderFormatValue: GhosttyRenderFormat = "soa";
+  /** Record changes (GPU format) accumulated across updates since the last frame. */
+  private pendingCellDamage: TerminalDamage = FULL_DAMAGE;
   private renderStateCurrent = false;
   private packedViewport = new Uint8Array(0);
   private packedRenderVersion = -1;
@@ -105,12 +141,18 @@ export class AdaptedGhosttyTerminalModel implements GhosttyTerminalModelApi {
   private scrollPositionValue: ScrollPosition = { offset: 0, history: 0 };
   private scrollPositionCurrent = false;
   private readonly promptPresentation: PromptPresentationGate;
+  private readonly resizePromptHold: ResizePromptHold;
   private readonly synchronizedOutputPresentation: SynchronizedOutputPresentationGate;
   private colsValue: number;
   private rowsValue: number;
+  private scrollbackLines: number;
+  private scrollbackBytesLimit: number;
   private disposed = false;
 
-  constructor(ghostty: TeraxGhostty, options: GhosttyTerminalModelOptions) {
+  constructor(
+    ghostty: TeraxGhostty,
+    options: AdaptedGhosttyTerminalModelOptions,
+  ) {
     validateDimensions(options.cols, options.rows);
     this.backend = options.backend;
     this.colsValue = options.cols;
@@ -119,14 +161,26 @@ export class AdaptedGhosttyTerminalModel implements GhosttyTerminalModelApi {
     this.eventSink = options.onEvent ?? null;
     this.onDispose = options.onDispose ?? null;
 
-    const scrollbackLines = normalizeScrollbackLines(
+    this.scrollbackLines = normalizeScrollbackLines(
       options.config?.scrollbackLimit,
     );
+    this.requestedScrollbackBytes = requestedScrollbackBytes(
+      this.scrollbackLines,
+      options.cols,
+    );
+    this.scrollbackBytesLimit = clampInteger(
+      options.scrollbackByteLimit ?? this.requestedScrollbackBytes,
+      MIN_SCROLLBACK_BYTES,
+      this.requestedScrollbackBytes,
+    );
     this.terminal = ghostty.createTerminal(options.cols, options.rows, {
-      maxScrollbackLines: scrollbackLines,
-      maxScrollbackBytes: scrollbackBytes(scrollbackLines, options.cols),
+      maxScrollbackLines: this.scrollbackLines,
+      maxScrollbackBytes: this.scrollbackBytesLimit,
     });
     this.promptPresentation = new PromptPresentationGate(() =>
+      this.requestPresentation(),
+    );
+    this.resizePromptHold = new ResizePromptHold(() =>
       this.requestPresentation(),
     );
     this.synchronizedOutputPresentation =
@@ -143,6 +197,43 @@ export class AdaptedGhosttyTerminalModel implements GhosttyTerminalModelApi {
     return this.disposed;
   }
 
+  /** The scrollback byte limit currently in force (at most the requested one). */
+  get scrollbackByteLimit(): number {
+    return this.scrollbackBytesLimit;
+  }
+
+  /** Page bytes currently held by the primary screen (history plus active area). */
+  scrollbackPageBytes(): number {
+    this.assertLive();
+    return this.terminal.scrollbackPageBytes();
+  }
+
+  /**
+   * Applies the share of the global scrollback budget granted to this model.
+   * Raising only permits growth; a limit below the bytes already held prunes
+   * the oldest history immediately. The grant never exceeds what the
+   * configuration requested.
+   */
+  setScrollbackByteLimit(bytes: number): void {
+    this.assertLive();
+    const next = clampInteger(
+      bytes,
+      MIN_SCROLLBACK_BYTES,
+      this.requestedScrollbackBytes,
+    );
+    if (next === this.scrollbackBytesLimit) return;
+    const held = this.terminal.scrollbackPageBytes();
+    this.terminal.setScrollbackLimits(next, this.scrollbackLines);
+    this.scrollbackBytesLimit = next;
+    if (this.terminal.scrollbackPageBytes() >= held) return;
+    this.blockMatch = null;
+    this.contentRevision += 1;
+    this.scrollPositionCurrent = false;
+    this.invalidateRenderState();
+    this.pendingDamage = FULL_DAMAGE;
+    this.notifyDamage();
+  }
+
   get cols(): number {
     this.assertLive();
     return this.colsValue;
@@ -157,8 +248,13 @@ export class AdaptedGhosttyTerminalModel implements GhosttyTerminalModelApi {
     this.assertLive();
     return (
       this.promptPresentation.suppressed ||
+      this.resizePromptHold.suppressed ||
       this.synchronizedOutputPresentation.suppressed
     );
+  }
+
+  promptErased(): boolean {
+    return this.resizePromptHold.promptErased;
   }
 
   deferPresentation(): boolean {
@@ -171,8 +267,8 @@ export class AdaptedGhosttyTerminalModel implements GhosttyTerminalModelApi {
   releasePresentationResources(): void {
     this.assertLive();
     if (this.presentationResourcesReleased) return;
-    this.plainLinks = null;
     this.renderState = null;
+    this.gpuState = null;
     this.directCellReader.clear();
     this.renderStateCurrent = false;
     this.packedViewport = new Uint8Array(0);
@@ -180,6 +276,7 @@ export class AdaptedGhosttyTerminalModel implements GhosttyTerminalModelApi {
     this.terminal.releaseRenderState();
     this.presentationResourcesReleased = true;
     this.pendingDamage = FULL_DAMAGE;
+    this.pendingCellDamage = FULL_DAMAGE;
     this.damageNeedsResolution = false;
   }
 
@@ -188,10 +285,12 @@ export class AdaptedGhosttyTerminalModel implements GhosttyTerminalModelApi {
     this.directCellReader.clear();
     this.terminal.compactRenderState();
     this.renderState = null;
+    this.gpuState = null;
     this.renderStateCurrent = false;
     this.packedViewport = new Uint8Array(0);
     this.packedRenderVersion = -1;
     this.pendingDamage = FULL_DAMAGE;
+    this.pendingCellDamage = FULL_DAMAGE;
     this.damageNeedsResolution = false;
   }
 
@@ -215,6 +314,15 @@ export class AdaptedGhosttyTerminalModel implements GhosttyTerminalModelApi {
     if (bytes.byteLength === 0) return;
 
     this.blockMatch = null;
+    this.feed(bytes);
+    this.synchronizedOutputPresentation.observe(
+      this.modesValue.synchronizedOutput,
+    );
+    this.requestPresentation();
+  }
+
+  private feed(bytes: Uint8Array): void {
+    if (bytes.byteLength === 0) return;
     this.terminal.write(bytes);
     this.writeCount += 1;
     this.contentRevision += 1;
@@ -224,10 +332,6 @@ export class AdaptedGhosttyTerminalModel implements GhosttyTerminalModelApi {
     this.refreshModes();
     this.drainReplies();
     this.drainEvents();
-    this.synchronizedOutputPresentation.observe(
-      this.modesValue.synchronizedOutput,
-    );
-    this.requestPresentation();
   }
 
   resize(cols: number, rows: number): void {
@@ -243,6 +347,9 @@ export class AdaptedGhosttyTerminalModel implements GhosttyTerminalModelApi {
     this.scrollPositionCurrent = false;
     this.invalidateRenderState();
     this.pendingDamage = FULL_DAMAGE;
+    // Ghostty just cleared a redrawable prompt; keep the previous frame until the shell
+    // prints it again (or the deadline), instead of presenting it blank.
+    this.resizePromptHold.resized(this.modesValue.alternateScreen);
     this.notifyDamage();
   }
 
@@ -311,6 +418,52 @@ export class AdaptedGhosttyTerminalModel implements GhosttyTerminalModelApi {
     return damage;
   }
 
+  renderFormat(): GhosttyRenderFormat {
+    this.assertLive();
+    return this.renderFormatValue;
+  }
+
+  consumeGpuFrame(options: GhosttyGpuFrameOptions = {}): GhosttyGpuFrame {
+    this.assertLive();
+    const state = this.ensureGpuState();
+
+    const cellDamage = options.resync ? FULL_DAMAGE : this.pendingCellDamage;
+    const damage = options.resync
+      ? FULL_DAMAGE
+      : mergeDamage(this.pendingDamage, cellDamage);
+    this.pendingDamage = NO_DAMAGE;
+    this.pendingCellDamage = NO_DAMAGE;
+    this.damageNeedsResolution = false;
+    this.damageNotificationPending = false;
+
+    // Read the pending window now: `state.newGlyphs` is a snapshot from the
+    // update, which an earlier frame may already have delivered.
+    const pending = options.resync
+      ? this.terminal.gpuGlyphTable()
+      : this.terminal.pendingGpuGlyphs();
+    const newGlyphs = pending.isEmpty ? NO_GLYPHS : pending.toArray();
+    this.terminal.acknowledgeGpuGlyphs();
+
+    const fullDamage = cellDamage.kind === "full";
+    return {
+      rows: state.rows,
+      cols: state.cols,
+      epoch: state.epoch,
+      fullDamage,
+      dirtyRanges: fullDamage
+        ? [{ start: 0, end: state.rows - 1 }]
+        : cellDamage.kind === "rows"
+          ? cellDamage.ranges
+          : NO_RANGES,
+      damage,
+      cells: state.cellsBytes,
+      memory: this.terminal.wasmMemory,
+      blinkingCells: state.blinkingCells,
+      glyphCount: state.glyphCount,
+      newGlyphs,
+    };
+  }
+
   viewport(): PackedTerminalViewport {
     this.assertLive();
     const state = this.ensureRenderState();
@@ -335,7 +488,7 @@ export class AdaptedGhosttyTerminalModel implements GhosttyTerminalModelApi {
 
   cursor(): TerminalCursor {
     this.assertLive();
-    const cursor = this.ensureRenderState().cursor;
+    const cursor = this.ensureCurrentState().cursor;
     return {
       x: cursor.column,
       y: cursor.row,
@@ -366,72 +519,32 @@ export class AdaptedGhosttyTerminalModel implements GhosttyTerminalModelApi {
     ) {
       return "";
     }
+    if (this.renderFormatValue === "gpu") {
+      const line = this.readBufferLine(this.viewportOriginLine() + row);
+      return line.cells[column] ?? "";
+    }
     const state = this.ensureRenderState();
     return this.terminal.graphemeAt(state, row * state.cols + column);
   }
 
-  hyperlinkAtViewportCell(row: number, column: number): string | null {
+  /**
+   * The cell data link lookups read. Scanning for links lives in the chunk that
+   * loads on the first hover with the modifier held, not in this model.
+   */
+  linkSource(): ViewportLinkSource {
     this.assertLive();
-    if (
-      row < 0 ||
-      row >= this.rowsValue ||
-      column < 0 ||
-      column >= this.colsValue
-    ) {
-      return null;
-    }
-    const state = this.ensureRenderState();
-    const explicit = this.terminal.hyperlinkAt(
-      state,
-      row * state.cols + column,
-    );
-    if (explicit) return explicit;
-    const origin = this.viewportOriginLine();
-    let cache = this.plainLinks;
-    if (
-      !cache ||
-      cache.revision !== this.contentRevision ||
-      cache.origin !== origin ||
-      cache.cols !== state.cols ||
-      row < cache.startRow ||
-      row > cache.endRow
-    ) {
-      let startRow = row;
-      let endRow = row;
-      while (startRow > 0 && row - startRow < 8 && state.rowWrapped[startRow])
-        startRow--;
-      while (
-        endRow + 1 < state.rows &&
-        endRow - startRow < 8 &&
-        state.rowWrapped[endRow + 1]
-      )
-        endRow++;
-      let text = "";
-      const offsets: number[] = [];
-      for (let y = startRow; y <= endRow; y++) {
-        for (let x = 0; x < state.cols; x++) {
-          offsets.push(text.length);
-          const index = y * state.cols + x;
-          if (state.widths[index] !== 2 && state.widths[index] !== 3)
-            text += this.terminal.graphemeAt(state, index) || " ";
-        }
-      }
-      cache = {
-        revision: this.contentRevision,
-        origin,
-        cols: state.cols,
-        startRow,
-        endRow,
-        offsets,
-        links: detectTerminalLinks(text),
-      };
-      this.plainLinks = cache;
-    }
-    const offset = cache.offsets[(row - cache.startRow) * state.cols + column];
-    return (
-      cache.links.find((link) => offset >= link.start && offset < link.end)
-        ?.uri ?? null
-    );
+    const state = this.ensureCurrentState();
+    return {
+      cols: state.cols,
+      rows: state.rows,
+      revision: this.contentRevision,
+      origin: this.viewportOriginLine(),
+      cellCount: state.cellCount,
+      linkIds: state.linkIds,
+      rowWrapped: state.rowWrapped,
+      hyperlinkAt: (index) => this.terminal.hyperlinkAt(state, index),
+      readLines: (first, last) => this.readBufferLines(first, last),
+    };
   }
 
   scrollPosition(): ScrollPosition {
@@ -487,6 +600,140 @@ export class AdaptedGhosttyTerminalModel implements GhosttyTerminalModelApi {
     return this.terminal.scrollbar().offset;
   }
 
+  readStyledScreen(
+    maxLines: number,
+    defaultBackground: number,
+  ): StyledScreen | null {
+    this.assertLive();
+    if (this.scrollPosition().offset !== 0) return null;
+    const rows = this.rowsValue;
+    const origin = this.viewportOriginLine();
+    const first = Math.max(
+      0,
+      origin - Math.max(0, Math.floor(maxLines) - rows),
+    );
+    const scrollback =
+      origin > first ? this.terminal.readTextRange(first, origin - 1) : "";
+    return composeStyledScreen(
+      scrollback,
+      this.readStyledViewport(defaultBackground),
+    );
+  }
+
+  private readStyledViewport(defaultBackground: number): StyledViewport {
+    const released = this.presentationResourcesReleased;
+    try {
+      const rows = this.rowsValue;
+      const cols = this.colsValue;
+      const origin = this.viewportOriginLine();
+      const lines = this.readBufferLines(origin, origin + rows - 1);
+      const text = (row: number, col: number) =>
+        lines.get(origin + row)?.cells[col] ?? "";
+      const wrapped = (row: number) =>
+        lines.get(origin + row)?.wrapped === true;
+      return this.renderFormatValue === "gpu"
+        ? this.styledFromGpu(rows, cols, text, wrapped, defaultBackground)
+        : this.styledFromSoa(rows, cols, text, wrapped, defaultBackground);
+    } finally {
+      if (released) this.releasePresentationResources();
+    }
+  }
+
+  private styledFromGpu(
+    rows: number,
+    cols: number,
+    text: (row: number, col: number) => string,
+    wrapped: (row: number) => boolean,
+    defaultBackground: number,
+  ): StyledViewport {
+    const state = this.ensureGpuState();
+    const words = state.cellWords;
+    const glyphStyles = new Map<number, number>();
+    for (const glyph of this.terminal.gpuGlyphTable()) {
+      glyphStyles.set(glyph.id, glyph.style);
+    }
+    const plain = { fg: 0, bg: defaultBackground, flags: 0 };
+    return encodeStyledRows(
+      rows,
+      cols,
+      (row, col) => {
+        if (state.cols !== cols || row >= state.rows) {
+          return { text: text(row, col), style: plain };
+        }
+        const base = (row * cols + col) * GPU_CELL_WORDS;
+        if (col > 0) {
+          const before = words[base - GPU_CELL_WORDS] >>> GPU_ATTR_SHIFT;
+          if ((before & GPU_ATTR_WIDE_LEAD) !== 0) {
+            return { text: null, style: plain };
+          }
+        }
+        const word0 = words[base];
+        const attrs = word0 >>> GPU_ATTR_SHIFT;
+        const fg = words[base + 1];
+        const glyph = glyphStyles.get(word0 & GPU_GLYPH_ID_MASK) ?? 0;
+        let flags = 0;
+        if ((glyph & GPU_GLYPH_BOLD) !== 0) flags |= STYLE_BOLD;
+        if ((glyph & GPU_GLYPH_ITALIC) !== 0) flags |= STYLE_ITALIC;
+        if ((attrs & GPU_ATTR_UNDERLINE_MASK) !== 0) flags |= STYLE_UNDERLINE;
+        if ((attrs & GPU_ATTR_STRIKETHROUGH) !== 0) flags |= STYLE_STRIKE;
+        if (fg >>> 24 < 255) flags |= STYLE_FAINT;
+        return {
+          text: text(row, col),
+          style: {
+            fg: rgbaWordToRgb(fg),
+            bg: rgbaWordToRgb(words[base + 2]),
+            flags,
+          },
+        };
+      },
+      defaultBackground,
+      wrapped,
+    );
+  }
+
+  private styledFromSoa(
+    rows: number,
+    cols: number,
+    text: (row: number, col: number) => string,
+    wrapped: (row: number) => boolean,
+    defaultBackground: number,
+  ): StyledViewport {
+    const state = this.ensureRenderState();
+    const plain = { fg: 0, bg: defaultBackground, flags: 0 };
+    const rgb = (colors: Uint8Array, at: number) =>
+      (colors[at] << 16) | (colors[at + 1] << 8) | colors[at + 2];
+    return encodeStyledRows(
+      rows,
+      cols,
+      (row, col) => {
+        const index = row * cols + col;
+        if (state.cols !== cols || index >= state.cellCount) {
+          return { text: text(row, col), style: plain };
+        }
+        if (rendererWidth(state.widths[index]) === 0) {
+          return { text: null, style: plain };
+        }
+        const style = state.styleFlags[index];
+        let fg = rgb(state.foregroundRgba, index * 4);
+        let bg = rgb(state.backgroundRgba, index * 4);
+        if ((style & (1 << 4)) !== 0) [fg, bg] = [bg, fg];
+        let flags = 0;
+        if ((style & (1 << 0)) !== 0) flags |= STYLE_BOLD;
+        if ((style & (1 << 1)) !== 0) flags |= STYLE_ITALIC;
+        if ((style & (1 << 2)) !== 0) flags |= STYLE_FAINT;
+        if ((style & (1 << 6)) !== 0) flags |= STYLE_STRIKE;
+        if (state.underlineStyles[index] !== 0) flags |= STYLE_UNDERLINE;
+        const invisible = (style & (1 << 5)) !== 0;
+        return {
+          text: invisible ? " " : text(row, col),
+          style: { fg, bg, flags },
+        };
+      },
+      defaultBackground,
+      wrapped,
+    );
+  }
+
   bufferLineAtViewportRow(row: number): number {
     this.assertLive();
     return (
@@ -539,12 +786,17 @@ export class AdaptedGhosttyTerminalModel implements GhosttyTerminalModelApi {
   viewportLine(row: number): BufferLine | null {
     this.assertLive();
     if (!Number.isInteger(row) || row < 0 || row >= this.rowsValue) return null;
-    return snapshotRow(this.terminal, this.ensureRenderState(), row);
+    return this.readBufferLine(this.viewportOriginLine() + row);
   }
 
   bufferCursorLine(): number {
     this.assertLive();
     return this.terminal.bufferCursorLine();
+  }
+
+  bufferCursorColumn(): number {
+    this.assertLive();
+    return this.terminal.bufferCursorColumn();
   }
 
   wordRangeAt(point: TerminalBufferPoint): {
@@ -643,6 +895,11 @@ export class AdaptedGhosttyTerminalModel implements GhosttyTerminalModelApi {
     return this.terminal.encodeKey(event);
   }
 
+  kittyKeyboardFlags(): number {
+    this.assertLive();
+    return this.terminal.kittyKeyboardFlags();
+  }
+
   mode(mode: number, isAnsi = false): boolean {
     this.assertLive();
     return this.terminal.mode(mode, isAnsi);
@@ -710,16 +967,20 @@ export class AdaptedGhosttyTerminalModel implements GhosttyTerminalModelApi {
     this.replySink = null;
     this.eventSink = null;
     this.renderState = null;
+    this.gpuState = null;
     this.directCellReader.clear();
-    this.plainLinks = null;
     this.blockMatch = null;
     this.packedViewport = new Uint8Array(0);
     this.promptPresentation.dispose();
+    this.resizePromptHold.dispose();
     this.synchronizedOutputPresentation.dispose();
-    this.terminal.dispose();
     const callback = this.onDispose;
     this.onDispose = null;
-    callback?.();
+    try {
+      this.terminal.dispose();
+    } finally {
+      callback?.();
+    }
   }
 
   private applyConfig(config: GhosttyTerminalConfig | undefined): void {
@@ -746,7 +1007,15 @@ export class AdaptedGhosttyTerminalModel implements GhosttyTerminalModelApi {
     }
   }
 
+  /** Render state in whichever format the model currently produces. */
+  private ensureCurrentState(): TeraxGhosttyRenderBase {
+    return this.renderFormatValue === "gpu"
+      ? this.ensureGpuState()
+      : this.ensureRenderState();
+  }
+
   private ensureRenderState(): TeraxGhosttyRenderState {
+    if (this.renderFormatValue !== "soa") this.switchRenderFormat("soa");
     const state = this.renderState;
     if (
       !this.renderStateCurrent ||
@@ -758,10 +1027,58 @@ export class AdaptedGhosttyTerminalModel implements GhosttyTerminalModelApi {
       this.renderVersion += 1;
       this.renderStateUpdateCount += 1;
       this.presentationResourcesReleased = false;
+      // Dirty rows describe only the latest update; keep earlier ones that no
+      // frame has consumed yet (for example after a hover forced an update).
+      if (this.damageNeedsResolution) {
+        this.pendingDamage = mergeDamage(
+          this.pendingDamage,
+          damageFromRenderState(this.renderState),
+        );
+      }
     }
     const current = this.renderState;
     if (!current) throw new Error("Ghostty render state is unavailable");
     return current;
+  }
+
+  private ensureGpuState(): TeraxGhosttyGpuRenderState {
+    if (this.renderFormatValue !== "gpu") this.switchRenderFormat("gpu");
+    const state = this.gpuState;
+    if (!this.renderStateCurrent || !state) {
+      const next = this.terminal.updateGpuRenderState();
+      this.gpuState = next;
+      this.renderStateCurrent = true;
+      this.renderVersion += 1;
+      this.renderStateUpdateCount += 1;
+      this.presentationResourcesReleased = false;
+      // Exact dirtiness is per update; accumulate it until a frame consumes it.
+      this.pendingCellDamage = mergeDamage(
+        this.pendingCellDamage,
+        damageFromRenderState(next),
+      );
+      return next;
+    }
+    // Any WASM allocation (another terminal's output, a line read) can grow
+    // the shared memory and detach every earlier view; the records themselves
+    // are intact, so re-read the views without updating.
+    if (state.cellsBytes.buffer !== this.terminal.wasmMemory.buffer) {
+      this.gpuState = this.terminal.readGpuRenderState();
+      return this.gpuState;
+    }
+    return state;
+  }
+
+  private switchRenderFormat(format: GhosttyRenderFormat): void {
+    this.terminal.setRenderFormat(format);
+    this.renderFormatValue = format;
+    this.renderState = null;
+    this.gpuState = null;
+    this.directCellReader.clear();
+    this.renderStateCurrent = false;
+    this.packedViewport = new Uint8Array(0);
+    this.packedRenderVersion = -1;
+    this.pendingDamage = FULL_DAMAGE;
+    this.pendingCellDamage = FULL_DAMAGE;
   }
 
   private invalidateRenderState(): void {
@@ -821,48 +1138,16 @@ export class AdaptedGhosttyTerminalModel implements GhosttyTerminalModelApi {
     lastLine: number,
   ): Map<number, BufferLine> {
     const result = new Map<number, BufferLine>();
-    const initialScrollbar = this.terminal.scrollbar();
-    if (initialScrollbar.total === 0 || lastLine < firstLine) return result;
+    const total = this.terminal.scrollbar().total;
+    if (total === 0 || lastLine < firstLine) return result;
 
-    const first = clampInteger(firstLine, 0, initialScrollbar.total - 1);
-    const last = clampInteger(lastLine, first, initialScrollbar.total - 1);
-    const originalOffset = initialScrollbar.offset;
-    const history = Math.max(
-      0,
-      initialScrollbar.total - initialScrollbar.length,
-    );
-    let line = first;
-    try {
-      while (line <= last) {
-        this.terminal.scrollViewportTo(Math.min(line, history));
-        const state = this.terminal.updateRenderState();
-        this.renderStateUpdateCount += 1;
-        this.presentationResourcesReleased = false;
-        if (this.damageNeedsResolution) {
-          this.pendingDamage = mergeDamage(
-            this.pendingDamage,
-            damageFromRenderState(state),
-          );
-        }
-        const viewportOffset = this.terminal.scrollbar().offset;
-        const firstRow = Math.max(0, line - viewportOffset);
-        const lastRow = Math.min(state.rows - 1, last - viewportOffset);
-        if (firstRow > lastRow) break;
-        for (let row = firstRow; row <= lastRow; row += 1) {
-          result.set(
-            viewportOffset + row,
-            snapshotRow(this.terminal, state, row),
-          );
-        }
-        const next = viewportOffset + lastRow + 1;
-        if (next <= line) break;
-        line = next;
-      }
-    } finally {
-      this.terminal.scrollViewportTo(originalOffset);
-      this.scrollPositionValue = scrollPositionFromScrollbar(initialScrollbar);
-      this.scrollPositionCurrent = true;
-      this.invalidateRenderState();
+    const first = clampInteger(firstLine, 0, total - 1);
+    const last = clampInteger(lastLine, first, total - 1);
+    // Decoded straight from the screen: the viewport, the render state and
+    // pending damage are untouched, and no presentation buffers are rebuilt.
+    const lines = this.terminal.readLines(first, last);
+    for (let index = 0; index < lines.length; index += 1) {
+      result.set(first + index, lines[index]);
     }
     return result;
   }
@@ -876,7 +1161,10 @@ export class AdaptedGhosttyTerminalModel implements GhosttyTerminalModelApi {
   private drainEvents(): void {
     const events = this.terminal.drainEvents();
     for (const event of events) {
+      if (event.type === "synchronized-output-reset")
+        this.synchronizedOutputPresentation.observe(false);
       this.promptPresentation.observe(event);
+      this.resizePromptHold.observe(event);
       this.eventSink?.(event);
     }
   }
@@ -889,6 +1177,7 @@ export class AdaptedGhosttyTerminalModel implements GhosttyTerminalModelApi {
   private notifyDamage(): void {
     if (
       this.promptPresentation.suppressed ||
+      this.resizePromptHold.suppressed ||
       this.synchronizedOutputPresentation.suppressed ||
       this.damageNotificationPending ||
       this.damageListeners.size === 0
@@ -982,27 +1271,6 @@ class GhosttyRenderCellView implements TerminalCellReader {
   }
 }
 
-function snapshotRow(
-  terminal: TeraxGhosttyTerminal,
-  state: TeraxGhosttyRenderState,
-  row: number,
-): BufferLine {
-  const cells = new Array<string>(state.cols);
-  const rowOffset = row * state.cols;
-  for (let column = 0; column < state.cols; column += 1) {
-    const index = rowOffset + column;
-    if (rendererWidth(state.widths[index]) === 0) {
-      cells[column] = "";
-    } else if (state.graphemeLengths[index] > 0) {
-      cells[column] = terminal.graphemeAt(state, index);
-    } else {
-      const codepoint = state.codepoints[index];
-      cells[column] = codepoint === 0 ? " " : String.fromCodePoint(codepoint);
-    }
-  }
-  return { cells, wrapped: state.rowWrapped[row] !== 0 };
-}
-
 function emptyBufferLine(cols: number): BufferLine {
   return { cells: Array.from({ length: cols }, () => ""), wrapped: false };
 }
@@ -1043,7 +1311,7 @@ function encodePalette(palette: readonly number[]): Uint8Array {
   return colors;
 }
 
-function damageFromRenderState(state: TeraxGhosttyRenderState): TerminalDamage {
+function damageFromRenderState(state: TeraxGhosttyRenderBase): TerminalDamage {
   if (state.fullDamage) return FULL_DAMAGE;
   const ranges: TerminalRowRange[] = [];
   let first = -1;
@@ -1120,19 +1388,6 @@ function scrollPositionFromScrollbar(scrollbar: {
     offset: Math.max(0, history - Math.min(history, scrollbar.offset)),
     history,
   };
-}
-
-function normalizeScrollbackLines(value: number | undefined): number {
-  if (value === undefined || !Number.isFinite(value)) return 10_000;
-  return clampInteger(Math.round(value), 1, 100_000);
-}
-
-function scrollbackBytes(lines: number, cols: number): number {
-  return clampInteger(
-    lines * cols * APPROXIMATE_BYTES_PER_SCROLLBACK_CELL,
-    MIN_SCROLLBACK_BYTES,
-    MAX_SCROLLBACK_BYTES,
-  );
 }
 
 function validateDimensions(cols: number, rows: number): void {

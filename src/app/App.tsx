@@ -4,18 +4,20 @@ import {
   ResizablePanelGroup,
 } from "@/components/ui/resizable";
 import { Toaster } from "@/components/ui/sonner";
+import { toast } from "sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { consumeLaunchFiles, getLaunchDir } from "@/lib/launchDir";
+import { IS_MAC } from "@/lib/platform";
 import { quoteShellArg } from "@/lib/shellQuote";
 import {
   buildRunInput,
   launchAction,
   scriptDirAndName,
 } from "@/modules/terminal/lib/runScript";
-import { toast } from "sonner";
 import { usePresence } from "@/lib/usePresence";
 import { useZoom } from "@/lib/useZoom";
 import { isMarkdownPath } from "@/lib/utils";
+import { AgentStateBridge, stepAgentTarget } from "@/modules/agent-list";
 import {
   type AgentLaunchRequest,
   AgentNotificationsBridge,
@@ -35,8 +37,17 @@ import {
 } from "@/modules/ai";
 import { AiComposerProvider } from "@/modules/ai/lib/composer";
 import { native } from "@/modules/ai/lib/native";
-import { CommandPalette, createCommandItems } from "@/modules/command-palette";
-import { useControlBridge } from "@/modules/control";
+import {
+  CommandPalette,
+  createCommandItems,
+  type OpenFileTarget,
+  type PaletteInitialMode,
+} from "@/modules/command-palette";
+import {
+  revealPane,
+  useControlBridge,
+  useMenuToolsSeen,
+} from "@/modules/control";
 import { useOrchestraTabs } from "@/modules/orchestra";
 import { useMobileBridge } from "@/modules/mobile";
 import {
@@ -71,7 +82,10 @@ import {
   type ShortcutHandlers,
   type ShortcutId,
   isEditorOwnedShortcut,
+  shouldDeferSidebarToggle,
+  shouldDisableAskSelection,
   shouldDisablePaneSwapShortcut,
+  tabDigit,
   useGlobalShortcuts,
 } from "@/modules/shortcuts";
 import {
@@ -102,15 +116,22 @@ import {
   useWorkspaceCwd,
 } from "@/modules/tabs";
 import { resolveNewTabKind } from "@/modules/tabs/lib/newTabMode";
-import { DEFAULT_SPACE_ID } from "@/modules/tabs/lib/useTabs";
+import {
+  DEFAULT_SPACE_ID,
+  MAX_PANES_PER_TAB,
+} from "@/modules/tabs/lib/useTabs";
 import {
   clearFocusedTerminal,
   disposeSession,
   findLeafCwd,
   hasLeaf,
+  isPeeking,
   isTerminalSurfaceTarget,
   leafIds,
+  usePaneZoomStore,
+  usePeekStore,
   navigateFocusedBlocks,
+  type PaneActions,
   type PaneBounds,
   ptyIdForLeaf,
   type TerminalPaneHandle,
@@ -120,9 +141,13 @@ import {
   writeToSession,
 } from "@/modules/terminal";
 import type { TerminalSearchController } from "@/modules/terminal/search/TerminalSearchController";
+import { bindTerminalWindowFocus } from "@/modules/terminal/ghostty/renderScheduling";
+import { subscribeWindowPresentation } from "@/modules/terminal/ghostty/windowPresentation";
 import {
+  LivePageResizeBridge,
   ThemeProvider,
   useThemeFileEditing,
+  WindowActivityBridge,
   WindowVibrancyBridge,
 } from "@/modules/theme";
 import { FORK_UPDATER_DISABLED } from "@/lib/fork";
@@ -163,6 +188,12 @@ import { useTabCloseGuards } from "./hooks/useTabCloseGuards";
 import { useWorkspaceSwitcher } from "./hooks/useWorkspaceSwitcher";
 
 const SshConnectDialog = lazy(() => import("@/modules/remote/ConnectDialog"));
+const AgentsPanel = lazy(() => import("@/modules/agent-list/AgentsPanel"));
+// Real-application benchmark driver (scripts/app-lab). `__TERAX_BENCH__` is the literal `false`
+// in a normal build, so this is `null` and neither the import nor its chunk is emitted.
+const BenchBridge = __TERAX_BENCH__
+  ? lazy(() => import("@/bench/BenchBridge"))
+  : null;
 
 export default function App() {
   const {
@@ -208,6 +239,7 @@ export default function App() {
     focusPane,
     focusNextPaneInTab,
     swapActivePaneInDirection,
+    movePane,
     splitActivePane,
     closeActivePane,
     closePaneByLeaf,
@@ -350,6 +382,7 @@ export default function App() {
     sidebarRef,
     sidebarWidthRef,
     sidebarView,
+    sidebarCollapsed,
     initialSidebarCollapsed,
     persistSidebarView,
     persistSidebarCollapsed,
@@ -365,11 +398,10 @@ export default function App() {
   const sshHosts = useSshHosts(commandPaletteOpen);
   const [sshConnectOpen, setSshConnectOpen] = useState(false);
   const openSshConnect = useCallback(() => setSshConnectOpen(true), []);
-  const [paletteInitialMode, setPaletteInitialMode] = useState<
-    "commands" | "content"
-  >("commands");
+  const [paletteInitialMode, setPaletteInitialMode] =
+    useState<PaletteInitialMode>("commands");
   const openCommandPalette = useCallback(
-    (mode: "commands" | "content" = "commands") => {
+    (mode: PaletteInitialMode = "commands") => {
       setPaletteInitialMode(mode);
       setCommandPaletteOpen(true);
     },
@@ -627,6 +659,7 @@ export default function App() {
   ]);
 
   const { askPopup, setAskPopup, onAskFromSelection } = useSelectionAskAi({
+    enabled: hasComposer,
     captureActiveSelection,
     askFromSelection,
   });
@@ -721,8 +754,16 @@ export default function App() {
       if (activeLeafId === null) return;
       const term = terminalRefs.current.get(activeLeafId);
       if (!term) return;
-      term.write(`cd ${quoteShellArg(path)}\r`);
-      term.focus();
+      void term.writeAtPrompt(`cd ${quoteShellArg(path)}\r`).then((typed) => {
+        if (typed) {
+          term.focus();
+          return;
+        }
+        toast("Terminal is busy", {
+          description:
+            "Open a new tab to go there, or exit the running program.",
+        });
+      });
     },
     [activeLeafId],
   );
@@ -937,7 +978,8 @@ export default function App() {
       : null;
 
   const activeFilePath = (() => {
-    if (activeTab?.kind === "editor") return activeTab.path;
+    if (activeTab?.kind === "editor" || activeTab?.kind === "markdown")
+      return activeTab.path || null;
     if (activeTab?.kind === "git-diff") {
       if (/^([A-Za-z]:|\/|\\)/.test(activeTab.path)) return activeTab.path;
       const root = activeTab.repoRoot.replace(/[\\/]+$/, "");
@@ -951,6 +993,12 @@ export default function App() {
     }
     return null;
   })();
+  const statusEmptyLabel =
+    activeTab?.kind === "terminal"
+      ? "no directory"
+      : activeTab?.kind === "editor" && activeTab.untitled
+        ? "Untitled"
+        : null;
   const explorerActiveFilePath =
     activeTab?.kind === "editor" || activeTab?.kind === "markdown"
       ? activeTab.path
@@ -984,6 +1032,9 @@ export default function App() {
     openSourceControl,
     openCommitHistoryTab,
   });
+  const explorerGitDecorations = usePreferencesStore(
+    (s) => s.explorerGitDecorations,
+  );
   const { sourceControl, toggleSourceControl, openGitGraphFromContext } =
     useSourceControlContext({
       activeTab,
@@ -994,13 +1045,12 @@ export default function App() {
       launchCwdResolved,
       home,
       sidebarView,
+      sidebarCollapsed,
+      explorerGitDecorations,
       repositoryTarget: sourceControlRepositoryTarget,
       cycleSidebarView,
       openCommitHistoryTab,
     });
-  const explorerGitDecorations = usePreferencesStore(
-    (s) => s.explorerGitDecorations,
-  );
 
   const openPreviewTab = useCallback(
     (url: string) => {
@@ -1017,11 +1067,19 @@ export default function App() {
   const splitActivePaneInActiveTab = useCallback(
     (dir: "row" | "col") => {
       const t = tabsRef.current.find((x) => x.id === activeId);
-      if (!t || t.kind !== "terminal") return;
+      if (!t || t.kind !== "terminal" || isPeeking(tabsRef.current, activeId))
+        return;
       splitActivePane(activeId, dir);
     },
     [activeId, splitActivePane],
   );
+
+  const toggleActivePaneZoom = useCallback(() => {
+    const t = tabsRef.current.find((x) => x.id === activeId);
+    if (t?.kind !== "terminal" || t.board) return;
+    if (isPeeking(tabsRef.current, activeId)) return;
+    usePaneZoomStore.getState().toggle(t.id, leafIds(t.paneTree));
+  }, [activeId]);
 
   const livePaneBounds = useCallback((tabId: number): PaneBounds[] => {
     const tab = document.querySelector<HTMLElement>(
@@ -1040,12 +1098,18 @@ export default function App() {
 
   const swapActivePane = useCallback(
     (direction: "left" | "right" | "up" | "down") => {
+      if (isPeeking(tabsRef.current, activeId)) return;
       swapActivePaneInDirection(activeId, direction, livePaneBounds(activeId));
     },
     [activeId, livePaneBounds, swapActivePaneInDirection],
   );
 
   const handleCloseTabOrPane = useCallback(() => {
+    // The peek is what the user sees; closing ends it, never the hidden tab.
+    if (isPeeking(tabsRef.current, activeId)) {
+      usePeekStore.getState().close();
+      return;
+    }
     const t = tabsRef.current.find((x) => x.id === activeId);
     if (t?.kind === "terminal" && leafIds(t.paneTree).length > 1) {
       closeActivePane(activeId);
@@ -1070,6 +1134,40 @@ export default function App() {
     [setActiveId, focusPane],
   );
 
+  const paneActions = useMemo<PaneActions>(
+    () => ({
+      maxPanes: MAX_PANES_PER_TAB,
+      split: (tabId, leafId, dir) => {
+        focusPane(tabId, leafId);
+        splitActivePane(tabId, dir);
+      },
+      close: (tabId, leafId) => {
+        const t = tabsRef.current.find((x) => x.id === tabId);
+        if (t?.kind === "terminal" && leafIds(t.paneTree).length > 1) {
+          closePaneByLeaf(leafId);
+          return;
+        }
+        void handleClose(tabId);
+      },
+      move: movePane,
+      goTo: activateAgentTarget,
+    }),
+    [
+      focusPane,
+      splitActivePane,
+      closePaneByLeaf,
+      handleClose,
+      movePane,
+      activateAgentTarget,
+    ],
+  );
+
+  const revealControlPane = useCallback(
+    (request: Parameters<typeof revealPane>[1]) =>
+      revealPane(tabsRef.current, request, activateAgentTarget),
+    [activateAgentTarget],
+  );
+
   const openUntitledEditor = useCallback(() => {
     const id = newUntitledTab();
     pendingEditorNavigation.current.set(id, { focus: true });
@@ -1078,6 +1176,7 @@ export default function App() {
   const shortcutHandlers = useMemo<ShortcutHandlers>(
     () => ({
       "commandPalette.open": () => openCommandPalette("commands"),
+      "commandPalette.files": () => openCommandPalette("files"),
       "commandPalette.content": () => openCommandPalette("content"),
       "tab.new": hotkeyNewTab,
       "tab.newBlock": hotkeyNewBlockTab,
@@ -1089,7 +1188,7 @@ export default function App() {
       "tab.prev": () => stepSwitcher(-1),
       "tab.selectByIndex": (e) =>
         selectByIndex(
-          parseInt(e.key, 10) - 1,
+          (tabDigit(e, e.shiftKey) ?? 1) - 1,
           activeSpaceId ?? DEFAULT_SPACE_ID,
         ),
       "space.next": () => cycleSpace(1),
@@ -1097,8 +1196,15 @@ export default function App() {
       "space.overview": () => setSwitcherOpen(true),
       "pane.splitRight": () => splitActivePaneInActiveTab("row"),
       "pane.splitDown": () => splitActivePaneInActiveTab("col"),
-      "pane.focusNext": () => focusNextPaneInTab(activeId, 1),
-      "pane.focusPrev": () => focusNextPaneInTab(activeId, -1),
+      "pane.zoom": toggleActivePaneZoom,
+      "pane.focusNext": () => {
+        if (!isPeeking(tabsRef.current, activeId))
+          focusNextPaneInTab(activeId, 1);
+      },
+      "pane.focusPrev": () => {
+        if (!isPeeking(tabsRef.current, activeId))
+          focusNextPaneInTab(activeId, -1);
+      },
       "pane.swapLeft": () => swapActivePane("left"),
       "pane.swapRight": () => swapActivePane("right"),
       "pane.swapUp": () => swapActivePane("up"),
@@ -1127,6 +1233,14 @@ export default function App() {
       "ai.askSelection": onAskFromSelection,
       "agent.focusAttention": () => {
         const t = nextAttentionTarget();
+        if (t) activateAgentTarget(t.tabId, t.leafId);
+      },
+      "agent.next": () => {
+        const t = stepAgentTarget(tabsRef.current, activeId, 1);
+        if (t) activateAgentTarget(t.tabId, t.leafId);
+      },
+      "agent.prev": () => {
+        const t = stepAgentTarget(tabsRef.current, activeId, -1);
         if (t) activateAgentTarget(t.tabId, t.leafId);
       },
       "settings.open": () => openSettings(),
@@ -1161,6 +1275,7 @@ export default function App() {
       activeSpaceId,
       selectByIndex,
       splitActivePaneInActiveTab,
+      toggleActivePaneZoom,
       focusNextPaneInTab,
       swapActivePane,
       toggleSourceControl,
@@ -1205,10 +1320,11 @@ export default function App() {
       if (id === "ai.askSelection") {
         const target =
           (e.target as HTMLElement | null) ?? document.activeElement;
-        const inTerminal = isTerminalSurfaceTarget(target);
-        if (!inTerminal) return false;
-        const sel = captureActiveSelection();
-        return !sel?.trim();
+        return shouldDisableAskSelection(
+          e,
+          () => isTerminalSurfaceTarget(target),
+          () => !!captureActiveSelection()?.trim(),
+        );
       }
       if (id === "terminal.clear") {
         // Only intercept ⌘K while a terminal is focused; elsewhere let the key
@@ -1225,15 +1341,11 @@ export default function App() {
         return !(activeTab?.kind === "terminal" && activeTab.blocks === true);
       }
       if (id === "sidebar.toggle") {
-        // Ctrl+B is also Claude Code's "run in background" key. While a terminal
-        // is focused, let Ctrl+B reach the shell/Claude instead of toggling the
-        // sidebar. Ctrl+Shift+B (second binding) still toggles it from anywhere.
         const target =
           (e.target as HTMLElement | null) ?? document.activeElement;
-        const inTerminal = isTerminalSurfaceTarget(target);
-        // Only defer the plain (no-shift) Ctrl/⌘+B binding; the Shift variant
-        // is the always-on toggle and is never claimed by the terminal.
-        return inTerminal && !e.shiftKey;
+        return shouldDeferSidebarToggle(e, () =>
+          isTerminalSurfaceTarget(target),
+        );
       }
       return false;
     },
@@ -1505,6 +1617,7 @@ export default function App() {
             closeActiveTabOrPane: handleCloseTabOrPane,
             splitPaneRight: () => splitActivePaneInActiveTab("row"),
             splitPaneDown: () => splitActivePaneInActiveTab("col"),
+            zoomPane: toggleActivePaneZoom,
             focusSearch: () => searchInlineRef.current?.focus(),
             focusExplorerSearch: () => explorerRef.current?.focusSearch(),
             toggleSidebar,
@@ -1540,6 +1653,7 @@ export default function App() {
       toggleSourceControl,
       handleCloseTabOrPane,
       splitActivePaneInActiveTab,
+      toggleActivePaneZoom,
       toggleSidebar,
       toggleHiddenFiles,
       togglePanelAndFocus,
@@ -1561,6 +1675,15 @@ export default function App() {
       else pendingEditorNavigation.current.set(id, { line, focus: true });
     },
     [openFileTab],
+  );
+
+  // `target.side` (open to the side) has no host support yet: plain open.
+  const openPaletteFile = useCallback(
+    (path: string, target: OpenFileTarget) => {
+      if (target.line !== undefined) openContentHit(path, target.line);
+      else handleOpenFile(path, true);
+    },
+    [openContentHit, handleOpenFile],
   );
 
   const openControlFile = useCallback(
@@ -1616,14 +1739,16 @@ export default function App() {
     onTaskClose: orchestraTabs.closeTask,
     onTaskSend: orchestraTabs.sendTask,
     onTaskScreen: orchestraTabs.screenTask,
+    onPaneReveal: revealControlPane,
   });
+  useMenuToolsSeen();
   useMobileBridge({
+    tabs,
     tabsRef,
     activeTabIdRef: activeIdRef,
     warmTab,
-    newTabInSpace,
-    newAgentGroupTab,
-    closePaneByLeaf,
+    openTab: newAgentGroupTab,
+    closePane: closePaneByLeaf,
   });
 
   useEffect(() => {
@@ -1657,6 +1782,24 @@ export default function App() {
   const shell = (
     <ThemeProvider>
       <TooltipProvider>
+        {BenchBridge && (
+          <Suspense fallback={null}>
+            <BenchBridge
+              tabs={tabs}
+              activeId={activeId}
+              booted={booted}
+              setActiveId={setActiveId}
+              newTab={newTab}
+              newBlockTab={newBlockTab}
+              newAgentGroupTab={newAgentGroupTab}
+              splitActivePane={splitActivePane}
+              closeTab={closeTab}
+              readBuffer={(leafId, maxLines) =>
+                terminalRefs.current.get(leafId)?.getBuffer(maxLines) ?? null
+              }
+            />
+          </Suspense>
+        )}
         <div className="relative flex h-screen flex-col overflow-hidden bg-frame text-foreground">
           {!zenMode && (
             <Header
@@ -1756,7 +1899,18 @@ export default function App() {
                           onOpenGitHistory={handleOpenGitHistoryForPath}
                           onAttachToAgent={handleAttachFileToAgent}
                           pathDropTarget={terminalPathDropTarget}
+                          visible={!sidebarCollapsed}
                         />
+                      ) : sidebarView === "agents" ? (
+                        <Suspense fallback={null}>
+                          <AgentsPanel
+                            tabs={tabs}
+                            activeId={activeId}
+                            visible={!sidebarCollapsed}
+                            onActivate={onActivateAgent}
+                            onActivateLocal={onActivateLocalAgent}
+                          />
+                        </Suspense>
                       ) : (
                         <SourceControlPanel
                           open
@@ -1794,6 +1948,7 @@ export default function App() {
                         onCwd={handleTerminalCwd}
                         onExit={handleLeafExit}
                         onFocusLeaf={handleFocusLeaf}
+                        paneActions={paneActions}
                         registerEditorHandle={registerEditorHandle}
                         onEditorDirtyChange={handleEditorDirty}
                         onEditorCloseTab={disposeTab}
@@ -1804,6 +1959,7 @@ export default function App() {
                         onOpenCommitFile={openCommitFileDiffTab}
                         onGitHistorySearchHandle={setGitHistoryHandle}
                         onSetMarkdownView={setMarkdownView}
+                        onOpenFile={handleOpenFile}
                         onRunScript={runScriptInNewTab}
                         onSetDocView={setDocView}
                         untitledActions={untitledActions}
@@ -1833,6 +1989,7 @@ export default function App() {
             <StatusBar
               cwd={activeCwd}
               filePath={activeFilePath}
+              emptyLabel={statusEmptyLabel}
               home={home}
               onCd={sendCd}
               onWorkspaceChange={handleWorkspaceChange}
@@ -1848,6 +2005,11 @@ export default function App() {
           )}
 
           <WindowVibrancyBridge />
+          {IS_MAC ? <LivePageResizeBridge /> : null}
+          <WindowActivityBridge
+            bindFocus={bindTerminalWindowFocus}
+            subscribePresentation={subscribeWindowPresentation}
+          />
 
           {sshConnectOpen ? (
             <Suspense fallback={null}>
@@ -1864,6 +2026,7 @@ export default function App() {
             activeId={activeId}
             onActivate={onActivateAgent}
           />
+          <AgentStateBridge tabs={tabs} activeId={activeId} />
           <Toaster position="bottom-right" />
 
           {hasComposer ? (
@@ -1900,6 +2063,7 @@ export default function App() {
             commandItems={commandPaletteItems}
             workspaceRoot={explorerRoot}
             onOpenContentHit={openContentHit}
+            onOpenFile={openPaletteFile}
             insertCommand={insertHistoryCommand}
           />
 

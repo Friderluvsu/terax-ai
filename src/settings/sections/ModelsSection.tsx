@@ -90,6 +90,7 @@ import { toast } from "sonner";
 import { ProviderIcon } from "../components/ProviderIcon";
 import { ProviderKeyCard } from "../components/ProviderKeyCard";
 import { SectionHeader } from "../components/SectionHeader";
+import { GroupLabel } from "../components/SettingGroup";
 
 type KeysMap = Record<ProviderId, string | null>;
 
@@ -374,7 +375,7 @@ export function ModelsSection() {
   };
 
   return (
-    <div className="flex flex-col gap-7">
+    <div className="flex flex-col gap-6">
       <SectionHeader
         title="Models"
         description="Connect the providers you use. Keys live in your OS keychain and are used only by Terax."
@@ -389,9 +390,9 @@ export function ModelsSection() {
 
       <VoiceBlock />
 
-      <div className="flex flex-col gap-3">
+      <div className="flex flex-col gap-2">
         <div className="flex items-center justify-between">
-          <Label>Providers</Label>
+          <GroupLabel>Providers</GroupLabel>
           <AddProviderMenu
             providers={addableProviders}
             onAdd={addProvider}
@@ -404,7 +405,7 @@ export function ModelsSection() {
             <p className="text-[12px] text-muted-foreground">
               No providers connected yet.
             </p>
-            <p className="mt-0.5 text-[10.5px] text-muted-foreground/70">
+            <p className="mt-0.5 text-[11.5px] text-muted-foreground">
               Click "Add provider" to connect a cloud or local model source.
             </p>
           </div>
@@ -520,7 +521,7 @@ function AddProviderMenu({
       <DropdownMenuContent align="end" className="min-w-55 p-1">
         {cloud.length > 0 ? (
           <>
-            <DropdownMenuLabel className="px-2 text-[10px] tracking-wide text-muted-foreground uppercase">
+            <DropdownMenuLabel className="px-2 text-[11px] tracking-wide text-muted-foreground uppercase">
               Cloud
             </DropdownMenuLabel>
             {cloud.map((p) => (
@@ -528,7 +529,7 @@ function AddProviderMenu({
             ))}
           </>
         ) : null}
-        <DropdownMenuLabel className="px-2 text-[10px] tracking-wide text-muted-foreground uppercase">
+        <DropdownMenuLabel className="px-2 text-[11px] tracking-wide text-muted-foreground uppercase">
           Local & custom
         </DropdownMenuLabel>
         {local.map((p) => (
@@ -576,8 +577,8 @@ function DefaultsBlock({
   customEndpoints: readonly CustomEndpoint[];
 }) {
   return (
-    <div className="flex flex-col gap-3">
-      <Label>Defaults</Label>
+    <div className="flex flex-col gap-2">
+      <GroupLabel>Defaults</GroupLabel>
       <div className="flex flex-col gap-2.5 rounded-lg border border-border/60 bg-card/60 px-3 py-2.5">
         <FieldRow label="Chat model">
           <DefaultModelPicker
@@ -639,7 +640,7 @@ function DefaultModelPicker({
             if (models.length === 0) return null;
             return (
               <div key={p.id} className="px-1 pt-1.5 first:pt-1">
-                <div className="mb-0.5 flex items-center gap-1.5 px-2 text-[10px] font-medium tracking-wide text-muted-foreground uppercase">
+                <div className="mb-0.5 flex items-center gap-1.5 px-2 text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
                   <ProviderIcon provider={p.id} size={11} />
                   <span>{p.label}</span>
                 </div>
@@ -654,7 +655,7 @@ function DefaultModelPicker({
                   >
                     <span className="flex flex-1 flex-col">
                       <span>{mod.label}</span>
-                      <span className="text-[10px] text-muted-foreground">
+                      <span className="text-[11px] text-muted-foreground">
                         {mod.description}
                       </span>
                     </span>
@@ -792,11 +793,11 @@ function AutocompleteRow({
                   p.id === "openai-compatible" || configuredIds.has(p.id);
                 return (
                   <div key={p.id} className="px-1 pt-1.5 first:pt-1">
-                    <div className="mb-0.5 flex items-center gap-1.5 px-2 text-[10px] font-medium tracking-wide text-muted-foreground uppercase">
+                    <div className="mb-0.5 flex items-center gap-1.5 px-2 text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
                       <ProviderIcon provider={p.id} size={11} />
                       <span>{p.label}</span>
                       {!pConfigured ? (
-                        <span className="ml-auto text-[9.5px] normal-case tracking-normal text-muted-foreground/70">
+                        <span className="ml-auto text-[11px] normal-case tracking-normal text-muted-foreground">
                           not connected
                         </span>
                       ) : null}
@@ -813,7 +814,7 @@ function AutocompleteRow({
                       >
                         <span className="flex flex-col">
                           <span>{m.label}</span>
-                          <span className="text-[10px] text-muted-foreground">
+                          <span className="text-[11px] text-muted-foreground">
                             {m.description}
                           </span>
                         </span>
@@ -847,7 +848,7 @@ function AutocompleteRow({
         </FieldRow>
       ) : null}
       {enabled && !hasKey ? (
-        <p className="pl-19 text-[10.5px] text-muted-foreground">
+        <p className="pl-19 text-[11.5px] text-muted-foreground">
           {getProvider(provider).label} isn't connected — add it below.
         </p>
       ) : null}
@@ -916,7 +917,7 @@ function LocalProviderCard({
         {configured ? (
           <Badge
             variant="outline"
-            className="ml-1 h-4 gap-1 border-border/60 bg-muted/40 px-1.5 text-[10px] font-normal text-muted-foreground"
+            className="ml-1 h-4 gap-1 border-border/60 bg-muted/40 px-1.5 text-[11px] font-normal text-muted-foreground"
           >
             <HugeiconsIcon
               icon={CheckmarkCircle02Icon}
@@ -929,7 +930,7 @@ function LocalProviderCard({
         <button
           type="button"
           onClick={() => void openUrl(provider.consoleUrl)}
-          className="ml-auto inline-flex items-center gap-0.5 text-[10.5px] text-muted-foreground transition-colors hover:text-foreground"
+          className="ml-auto inline-flex items-center gap-0.5 text-[11.5px] text-muted-foreground transition-colors hover:text-foreground"
         >
           Docs
           <HugeiconsIcon
@@ -949,7 +950,7 @@ function LocalProviderCard({
         </Button>
       </div>
 
-      <span className="text-[10.5px] leading-relaxed text-muted-foreground">
+      <span className="text-[11.5px] leading-relaxed text-muted-foreground">
         {meta.description}
       </span>
 
@@ -1010,7 +1011,7 @@ function LocalProviderCard({
                 spellCheck={false}
                 className="h-8 w-28 font-mono text-[11.5px]"
               />
-              <span className="text-[10.5px] text-muted-foreground">
+              <span className="text-[11.5px] text-muted-foreground">
                 tokens
               </span>
             </div>
@@ -1069,7 +1070,7 @@ function LocalProviderCard({
         <StatusLine status={testStatus} />
 
         {!modelId.trim() && meta.modelHint ? (
-          <p className="text-[10.5px] leading-relaxed text-muted-foreground">
+          <p className="text-[11.5px] leading-relaxed text-muted-foreground">
             {meta.modelHint}
           </p>
         ) : null}
@@ -1137,7 +1138,7 @@ function CustomEndpointCard({
           size={12}
           strokeWidth={2}
           className={cn(
-            "shrink-0 text-muted-foreground/60 transition-transform",
+            "shrink-0 text-muted-foreground transition-transform",
             !expanded && "-rotate-90",
           )}
         />
@@ -1146,14 +1147,14 @@ function CustomEndpointCard({
           {endpoint.name || "OpenAI Compatible"}
         </span>
         {endpoint.modelId.trim() && (
-          <span className="text-[10.5px] text-muted-foreground truncate font-mono">
+          <span className="text-[11.5px] text-muted-foreground truncate font-mono">
             {endpoint.modelId}
           </span>
         )}
         {configured ? (
           <Badge
             variant="outline"
-            className="ml-1 h-4 gap-1 border-border/60 bg-muted/40 px-1.5 text-[10px] font-normal text-muted-foreground"
+            className="ml-1 h-4 gap-1 border-border/60 bg-muted/40 px-1.5 text-[11px] font-normal text-muted-foreground"
           >
             <HugeiconsIcon
               icon={CheckmarkCircle02Icon}
@@ -1247,7 +1248,7 @@ function CustomEndpointCard({
                 spellCheck={false}
                 className="h-8 w-28 font-mono text-[11.5px]"
               />
-              <span className="text-[10.5px] text-muted-foreground">
+              <span className="text-[11.5px] text-muted-foreground">
                 tokens
               </span>
             </div>
@@ -1332,19 +1333,19 @@ function StatusLine({
   if (status === "idle") return null;
   if (status === "testing") {
     return (
-      <span className="text-[10.5px] text-muted-foreground">Testing…</span>
+      <span className="text-[11.5px] text-muted-foreground">Testing…</span>
     );
   }
   if (status === "ok") {
     return (
-      <span className="flex items-center gap-1 text-[10.5px] text-muted-foreground">
+      <span className="flex items-center gap-1 text-[11.5px] text-muted-foreground">
         <HugeiconsIcon icon={CheckmarkCircle02Icon} size={11} strokeWidth={2} />
         Reachable — server responded.
       </span>
     );
   }
   return (
-    <span className="text-[10.5px] text-destructive/80">
+    <span className="text-[11.5px] text-destructive/80">
       Could not reach the server.
     </span>
   );
@@ -1400,7 +1401,7 @@ function VoiceBlock() {
         </DropdownMenu>
       </FieldRow>
 
-      <p className="text-[10.5px] leading-relaxed text-muted-foreground">
+      <p className="text-[11.5px] leading-relaxed text-muted-foreground">
         {sttProvider === "openai" &&
           "Uses your official OpenAI API key and the Whisper model for transcription."}
         {sttProvider === "groq" &&
@@ -1445,13 +1446,5 @@ function VoiceBlock() {
         </div>
       )}
     </div>
-  );
-}
-
-function Label({ children }: { children: React.ReactNode }) {
-  return (
-    <span className="text-[11px] font-medium tracking-tight text-muted-foreground">
-      {children}
-    </span>
   );
 }

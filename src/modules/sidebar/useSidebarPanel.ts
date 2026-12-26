@@ -6,9 +6,10 @@ import {
   useState,
 } from "react";
 import type { PanelImperativeHandle } from "react-resizable-panels";
+import { slideSidebar, slidingToCollapsed } from "./slideSidebar";
 import type { SidebarViewId } from "./types";
 
-export const SIDEBAR_DEFAULT_WIDTH = 260;
+const SIDEBAR_DEFAULT_WIDTH = 260;
 export const SIDEBAR_MIN_WIDTH = 220;
 export const SIDEBAR_MAX_WIDTH = 480;
 const SIDEBAR_WIDTH_STORAGE_KEY = "terax.sidebar.width";
@@ -44,7 +45,13 @@ function readSidebarWidth(): number {
 function readSidebarView(): SidebarViewId {
   try {
     const stored = window.localStorage.getItem(SIDEBAR_VIEW_STORAGE_KEY);
-    if (stored === "explorer" || stored === "source-control") return stored;
+    if (
+      stored === "explorer" ||
+      stored === "source-control" ||
+      stored === "agents"
+    ) {
+      return stored;
+    }
   } catch {
     // ignore
   }
@@ -75,6 +82,11 @@ export function useSidebarPanel(
     useState<SidebarViewId>(readSidebarView);
   const [initialSidebarCollapsed] = useState(readSidebarCollapsed);
   const collapsedRef = useRef(initialSidebarCollapsed);
+  // Mirrors the panel's collapsed state for rendering: what is hidden at 0 px
+  // can stop doing background work (fs watchers, git status refreshes).
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(
+    initialSidebarCollapsed,
+  );
 
   const persistSidebarView = useCallback((view: SidebarViewId) => {
     setSidebarViewState(view);
@@ -88,6 +100,7 @@ export function useSidebarPanel(
   const persistSidebarCollapsed = useCallback((collapsed: boolean) => {
     if (collapsedRef.current === collapsed) return;
     collapsedRef.current = collapsed;
+    setSidebarCollapsed(collapsed);
     try {
       window.localStorage.setItem(
         SIDEBAR_COLLAPSED_STORAGE_KEY,
@@ -98,40 +111,53 @@ export function useSidebarPanel(
     }
   }, []);
 
-  const toggleSidebar = useCallback(() => {
-    const p = sidebarRef.current;
-    if (!p) return;
-    if (p.getSize().asPercentage <= 0) p.resize(`${sidebarWidthRef.current}px`);
-    else p.collapse();
+  const isCollapsed = useCallback(
+    () =>
+      slidingToCollapsed() ??
+      (sidebarRef.current?.getSize().asPercentage ?? 1) <= 0,
+    [],
+  );
+
+  const setCollapsed = useCallback((collapsed: boolean) => {
+    const panel = sidebarRef.current;
+    if (!panel) return;
+    // The panel is sized in percent, so its width drifts from the stored one as
+    // the window or the zoom changes. Reopen at the width that was on screen.
+    if (collapsed && slidingToCollapsed() === null) {
+      const width = panel.getSize().inPixels;
+      if (width > 0) sidebarWidthRef.current = width;
+    }
+    slideSidebar(collapsed);
+    if (collapsed) panel.collapse();
+    else panel.resize(`${sidebarWidthRef.current}px`);
   }, []);
+
+  const toggleSidebar = useCallback(() => {
+    setCollapsed(!isCollapsed());
+  }, [isCollapsed, setCollapsed]);
 
   const cycleSidebarView = useCallback(
     (view: SidebarViewId) => {
-      const panel = sidebarRef.current;
-      const collapsed = panel ? panel.getSize().asPercentage <= 0 : false;
-      if (collapsed) {
-        if (panel) panel.resize(`${sidebarWidthRef.current}px`);
+      if (isCollapsed()) {
+        setCollapsed(false);
         if (view !== sidebarView) persistSidebarView(view);
         return;
       }
       if (view === sidebarView) {
-        panel?.collapse();
+        setCollapsed(true);
         return;
       }
       persistSidebarView(view);
     },
-    [persistSidebarView, sidebarView],
+    [isCollapsed, persistSidebarView, setCollapsed, sidebarView],
   );
 
   const openSidebarView = useCallback(
     (view: SidebarViewId) => {
-      const panel = sidebarRef.current;
-      if (panel && panel.getSize().asPercentage <= 0) {
-        panel.resize(`${sidebarWidthRef.current}px`);
-      }
+      if (isCollapsed()) setCollapsed(false);
       if (view !== sidebarView) persistSidebarView(view);
     },
-    [persistSidebarView, sidebarView],
+    [isCollapsed, persistSidebarView, setCollapsed, sidebarView],
   );
 
   const persistSidebarWidth = useCallback(
@@ -163,10 +189,9 @@ export function useSidebarPanel(
 
   const toggleExplorerFocus = useCallback(() => {
     const explorer = explorerRef.current;
-    const panel = sidebarRef.current;
-    const collapsed = panel ? panel.getSize().asPercentage <= 0 : false;
+    const collapsed = isCollapsed();
     if (sidebarView !== "explorer" || collapsed) {
-      if (panel && collapsed) panel.resize(`${sidebarWidthRef.current}px`);
+      if (collapsed) setCollapsed(false);
       if (sidebarView !== "explorer") persistSidebarView("explorer");
       const active = document.activeElement;
       explorerReturnFocusRef.current =
@@ -197,6 +222,7 @@ export function useSidebarPanel(
     sidebarRef,
     sidebarWidthRef,
     sidebarView,
+    sidebarCollapsed,
     initialSidebarCollapsed,
     persistSidebarView,
     persistSidebarCollapsed,

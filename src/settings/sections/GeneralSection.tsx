@@ -6,8 +6,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
+import { IS_MAC } from "@/lib/platform";
 import { cn } from "@/lib/utils";
 import {
   type OsNotificationResult,
@@ -25,19 +25,25 @@ import {
   setRestoreWindowState,
   setShowHidden,
   setTerminalCursorBlink,
+  setTerminalSmoothScroll,
+  setTerminalTextAnimation,
   setTerminalCursorStyle,
   setTerminalFontFamily,
   setTerminalFontSize,
   setTerminalFontWeight,
   setTerminalLetterSpacing,
   setTerminalScrollback,
+  setTerminalMacOptionAsAlt,
+  setTerminalScrollSpeed,
   setTerminalShell,
+  coerceTerminalRenderer,
   setTerminalRenderer,
   setTerminalScreenReader,
   setZoomLevel,
   TERMINAL_FONT_SIZES,
   TERMINAL_SCROLLBACK_PRESETS,
 } from "@/modules/settings/store";
+import { coerceMacOptionAsAlt } from "@/modules/terminal/ghostty/input/macOptionAsAlt";
 import { useTheme } from "@/modules/theme";
 import {
   ComputerIcon,
@@ -48,7 +54,9 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import { invoke } from "@tauri-apps/api/core";
 import { disable, enable, isEnabled } from "@tauri-apps/plugin-autostart";
 import { useEffect, useState } from "react";
+import { LabeledSlider } from "../components/LabeledSlider";
 import { SectionHeader } from "../components/SectionHeader";
+import { GroupLabel, SettingGroup } from "../components/SettingGroup";
 import { SettingRow } from "../components/SettingRow";
 
 const APPEARANCE: {
@@ -73,6 +81,13 @@ const TERMINAL_CURSOR_STYLES = [
   { value: "underline", label: "Underline" },
 ] as const;
 const LETTER_SPACINGS = [-4, -3, -2, -1, 0, 1, 2, 3, 4] as const;
+const OPTION_AS_ALT_CHOICES = [
+  ["off", "Off"],
+  ["left", "Left Option"],
+  ["right", "Right Option"],
+  ["both", "Both"],
+] as const;
+const SCROLL_SPEEDS = [0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4] as const;
 
 type ShellInfo = { name: string; path: string; integrated: boolean };
 const SHELL_AUTO = "auto";
@@ -101,6 +116,12 @@ export function GeneralSection() {
     (s) => s.terminalScreenReader,
   );
   const terminalCursorBlink = usePreferencesStore((s) => s.terminalCursorBlink);
+  const terminalSmoothScroll = usePreferencesStore(
+    (s) => s.terminalSmoothScroll,
+  );
+  const terminalTextAnimation = usePreferencesStore(
+    (s) => s.terminalTextAnimation,
+  );
   const terminalCursorStyle = usePreferencesStore((s) => s.terminalCursorStyle);
   const terminalFontFamily = usePreferencesStore((s) => s.terminalFontFamily);
   const terminalFontWeight = usePreferencesStore((s) => s.terminalFontWeight);
@@ -113,6 +134,10 @@ export function GeneralSection() {
   );
   const terminalFontSize = usePreferencesStore((s) => s.terminalFontSize);
   const terminalScrollback = usePreferencesStore((s) => s.terminalScrollback);
+  const terminalScrollSpeed = usePreferencesStore((s) => s.terminalScrollSpeed);
+  const terminalMacOptionAsAlt = usePreferencesStore(
+    (s) => s.terminalMacOptionAsAlt,
+  );
   const confirmCloseRunningTerminal = usePreferencesStore(
     (s) => s.confirmCloseRunningTerminal,
   );
@@ -177,22 +202,23 @@ export function GeneralSection() {
       />
 
       <div className="flex flex-col gap-2">
-        <Label>Appearance</Label>
+        <GroupLabel>Appearance</GroupLabel>
         <div className="grid grid-cols-3 gap-2">
           {APPEARANCE.map((o) => (
             <button
               key={o.id}
               type="button"
+              aria-pressed={mode === o.id}
               onClick={() => setMode(o.id)}
               className={cn(
-                "group flex h-20 flex-col items-center justify-center gap-1.5 rounded-lg border bg-card transition-all",
+                "group flex h-20 flex-col items-center justify-center gap-1.5 rounded-lg border bg-card transition-colors",
                 mode === o.id
                   ? "border-foreground/60 ring-1 ring-foreground/20"
                   : "border-border/60 hover:border-border",
               )}
             >
               <HugeiconsIcon icon={o.icon} size={18} strokeWidth={1.5} />
-              <span className="text-[11.5px]">{o.label}</span>
+              <span className="text-[12px]">{o.label}</span>
             </button>
           ))}
         </div>
@@ -202,34 +228,35 @@ export function GeneralSection() {
         </p>
       </div>
 
-      <div className="flex flex-col gap-2">
-        <Label>Zoom</Label>
-        <div className="flex flex-col gap-3 rounded-lg border border-border/60 p-3">
-          <div className="flex items-center justify-between gap-3">
-            <span className="text-[11.5px] text-muted-foreground">
-              UI zoom level
-            </span>
-            <span className="tabular-nums text-[11px] text-muted-foreground">
+      <SettingGroup title="Zoom">
+        <SettingRow
+          title="Interface zoom"
+          description="Scales the interface and terminal text."
+        >
+          <div className="flex items-center gap-3">
+            <LabeledSlider
+              className="w-44"
+              label="Interface zoom"
+              value={[zoomLevel]}
+              min={ZOOM_MIN}
+              max={ZOOM_MAX}
+              step={ZOOM_STEP}
+              onValueChange={(v) => void setZoomLevel(v[0] ?? 1)}
+            />
+            <span className="w-9 text-right text-[12px] text-muted-foreground tabular-nums">
               {Math.round(zoomLevel * 100)}%
             </span>
           </div>
-          <Slider
-            value={[zoomLevel]}
-            min={ZOOM_MIN}
-            max={ZOOM_MAX}
-            step={ZOOM_STEP}
-            onValueChange={(v) => void setZoomLevel(v[0] ?? 1)}
-          />
-        </div>
-      </div>
+        </SettingRow>
+      </SettingGroup>
 
-      <div className="flex flex-col gap-2">
-        <Label>Explorer</Label>
+      <SettingGroup title="Explorer">
         <SettingRow
           title="Show hidden files"
           description="Include dot-prefixed files and folders (.env, .gitignore, .config) in the file explorer and search."
         >
           <Switch
+            aria-label="Show hidden files"
             checked={showHidden}
             onCheckedChange={(v) => void setShowHidden(v)}
           />
@@ -239,29 +266,33 @@ export function GeneralSection() {
           description="Tint changed files and dim gitignored entries in the file explorer."
         >
           <Switch
+            aria-label="Git decorations"
             checked={explorerGitDecorations}
             onCheckedChange={(v) => void setExplorerGitDecorations(v)}
           />
         </SettingRow>
-      </div>
+      </SettingGroup>
 
-      <div className="flex flex-col gap-2">
-        <Label>Terminal</Label>
+      <SettingGroup title="Terminal">
         <SettingRow
           title="Terminal renderer"
-          description="Automatic uses WebGPU with WebGL fallback. Choose WebGL for graphics compatibility. Applies to new terminals."
+          description="Automatic uses WebGPU, the lighter option, and falls back to WebGL where it is missing. Pick WebGL only if text draws incorrectly: it uses more CPU and shows at most 12 panes per window. Applies to new terminals."
         >
           <Select
             value={terminalRenderer}
             onValueChange={(value) =>
-              void setTerminalRenderer(value === "webgl" ? "webgl" : "auto")
+              void setTerminalRenderer(coerceTerminalRenderer(value))
             }
           >
-            <SelectTrigger className="h-8 w-36 text-[12px]">
+            <SelectTrigger
+              aria-label="Terminal renderer"
+              className="h-8 w-36 text-[12px]"
+            >
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="auto">Automatic</SelectItem>
+              <SelectItem value="webgpu">WebGPU</SelectItem>
               <SelectItem value="webgl">WebGL</SelectItem>
             </SelectContent>
           </Select>
@@ -271,6 +302,7 @@ export function GeneralSection() {
           description="Expose terminal output as accessible text. Page Up and Page Down browse history when the output region is focused."
         >
           <Switch
+            aria-label="Screen reader support"
             checked={terminalScreenReader}
             onCheckedChange={(value) => void setTerminalScreenReader(value)}
           />
@@ -280,8 +312,19 @@ export function GeneralSection() {
           description="Blink the terminal cursor. Off by default for lower idle CPU, matching VS Code and the macOS terminal."
         >
           <Switch
+            aria-label="Cursor blinking"
             checked={terminalCursorBlink}
             onCheckedChange={(v) => void setTerminalCursorBlink(v)}
+          />
+        </SettingRow>
+        <SettingRow
+          title="Text animation"
+          description="Typed characters rise into the line and deleted ones sink away. Pasted text comes in as a wave, faster the longer it is."
+        >
+          <Switch
+            aria-label="Text animation"
+            checked={terminalTextAnimation}
+            onCheckedChange={(v) => void setTerminalTextAnimation(v)}
           />
         </SettingRow>
         <SettingRow
@@ -293,6 +336,7 @@ export function GeneralSection() {
             onValueChange={(v) => void setTerminalCursorStyle(v)}
           >
             <SelectTrigger
+              aria-label="Cursor style"
               value={terminalCursorStyle}
               className="h-8 w-28 text-[12px]"
             >
@@ -324,6 +368,7 @@ export function GeneralSection() {
             onValueChange={(v) => void setTerminalFontWeight(v)}
           >
             <SelectTrigger
+              aria-label="Font weight"
               value={terminalFontWeight}
               className="h-8 w-28 text-[12px]"
             >
@@ -359,6 +404,7 @@ export function GeneralSection() {
             }
           >
             <SelectTrigger
+              aria-label="Integrated terminal shell"
               value={terminalShell || SHELL_AUTO}
               className="h-8 w-40 text-[12px]"
             >
@@ -386,6 +432,7 @@ export function GeneralSection() {
               onValueChange={(v) => void setDefaultWorkspaceEnv(v)}
             >
               <SelectTrigger
+                aria-label="Workspace environment"
                 value={defaultWorkspaceEnv}
                 className="h-8 w-40 text-[12px]"
               >
@@ -427,7 +474,11 @@ export function GeneralSection() {
             value={String(terminalLetterSpacing)}
             onValueChange={(v) => void setTerminalLetterSpacing(Number(v))}
           >
-            <SelectTrigger size="sm" className="h-8 w-28 text-[12px]">
+            <SelectTrigger
+              aria-label="Letter spacing"
+              size="sm"
+              className="h-8 w-28 text-[12px]"
+            >
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -444,7 +495,11 @@ export function GeneralSection() {
             value={String(terminalFontSize)}
             onValueChange={(v) => void setTerminalFontSize(Number(v))}
           >
-            <SelectTrigger size="sm" className="h-8 w-28 text-[12px]">
+            <SelectTrigger
+              aria-label="Font size"
+              size="sm"
+              className="h-8 w-28 text-[12px]"
+            >
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -468,7 +523,11 @@ export function GeneralSection() {
             value={String(terminalScrollback)}
             onValueChange={(v) => void setTerminalScrollback(Number(v))}
           >
-            <SelectTrigger size="sm" className="h-8 w-36 text-[12px]">
+            <SelectTrigger
+              aria-label="Scrollback"
+              size="sm"
+              className="h-8 w-36 text-[12px]"
+            >
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -484,19 +543,84 @@ export function GeneralSection() {
             </SelectContent>
           </Select>
         </SettingRow>
+        {IS_MAC && (
+          <SettingRow
+            title="Option as Alt"
+            description="Send Option as Alt (Meta) so readline and editor shortcuts like Option+B and Option+F work. Off types the characters Option produces. Keys are matched by their position on a US keyboard, so layouts that type other letters on those keys are not followed."
+          >
+            <Select
+              value={terminalMacOptionAsAlt}
+              onValueChange={(v) =>
+                void setTerminalMacOptionAsAlt(coerceMacOptionAsAlt(v))
+              }
+            >
+              <SelectTrigger
+                aria-label="Option as Alt"
+                size="sm"
+                className="h-8 w-36 text-[12px]"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {OPTION_AS_ALT_CHOICES.map(([value, label]) => (
+                  <SelectItem key={value} value={value} className="text-[12px]">
+                    {label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </SettingRow>
+        )}
+        <SettingRow
+          title="Smooth scrolling"
+          description="Glide through terminal history instead of jumping by whole lines. Needs the WebGPU renderer."
+        >
+          <Switch
+            aria-label="Smooth scrolling"
+            checked={terminalSmoothScroll}
+            onCheckedChange={(v) => void setTerminalSmoothScroll(v)}
+          />
+        </SettingRow>
+        <SettingRow
+          title="Scroll speed"
+          description="Lines per wheel or trackpad movement, for history and for programs that read the mouse wheel."
+        >
+          <Select
+            value={String(terminalScrollSpeed)}
+            onValueChange={(v) => void setTerminalScrollSpeed(Number(v))}
+          >
+            <SelectTrigger
+              aria-label="Scroll speed"
+              size="sm"
+              className="h-8 w-28 text-[12px]"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {(SCROLL_SPEEDS.some((v) => v === terminalScrollSpeed)
+                ? SCROLL_SPEEDS
+                : [...SCROLL_SPEEDS, terminalScrollSpeed].sort((a, b) => a - b)
+              ).map((v) => (
+                <SelectItem key={v} value={String(v)} className="text-[12px]">
+                  {v}x
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </SettingRow>
         <SettingRow
           title="Confirm before killing a running process"
           description="Ask before closing a terminal tab or quitting while a command is still running. Unsaved editor changes are always confirmed."
         >
           <Switch
+            aria-label="Confirm before killing a running process"
             checked={confirmCloseRunningTerminal}
             onCheckedChange={(v) => void setConfirmCloseRunningTerminal(v)}
           />
         </SettingRow>
-      </div>
+      </SettingGroup>
 
-      <div className="flex flex-col gap-2">
-        <Label>Agents</Label>
+      <SettingGroup title="Agents">
         <SettingRow
           title="Coding agent notifications"
           description="Alert when a coding agent needs your input or finishes. Native notification when Terax is unfocused, in-app otherwise."
@@ -513,6 +637,7 @@ export function GeneralSection() {
               {notificationTestLabel(notificationTest)}
             </Button>
             <Switch
+              aria-label="Coding agent notifications"
               checked={agentNotifications}
               disabled={notificationTestPending}
               onCheckedChange={(v) => {
@@ -527,45 +652,37 @@ export function GeneralSection() {
           description="Play a sound with agent notifications and in-app alerts."
         >
           <Switch
+            aria-label="Notification sound"
             checked={agentNotificationSound}
             disabled={!agentNotifications || notificationTestPending}
             onCheckedChange={(v) => void setAgentNotificationSound(v)}
           />
         </SettingRow>
-      </div>
+      </SettingGroup>
 
-      <div className="flex flex-col gap-2">
-        <Label>Startup</Label>
-        <div className="flex flex-col gap-2">
-          <SettingRow
-            title="Launch at login"
-            description="Open Terax automatically when you sign in."
-          >
-            <Switch
-              checked={autostart}
-              onCheckedChange={(v) => void onToggleAutostart(v)}
-            />
-          </SettingRow>
-          <SettingRow
-            title="Restore window position & size"
-            description="Reopen the main window where you left it. Applies on next launch."
-          >
-            <Switch
-              checked={restoreWindowState}
-              onCheckedChange={(v) => void setRestoreWindowState(v)}
-            />
-          </SettingRow>
-        </div>
-      </div>
+      <SettingGroup title="Startup">
+        <SettingRow
+          title="Launch at login"
+          description="Open Terax automatically when you sign in."
+        >
+          <Switch
+            aria-label="Launch at login"
+            checked={autostart}
+            onCheckedChange={(v) => void onToggleAutostart(v)}
+          />
+        </SettingRow>
+        <SettingRow
+          title="Restore window position & size"
+          description="Reopen the main window where you left it. Applies on next launch."
+        >
+          <Switch
+            aria-label="Restore window position & size"
+            checked={restoreWindowState}
+            onCheckedChange={(v) => void setRestoreWindowState(v)}
+          />
+        </SettingRow>
+      </SettingGroup>
     </div>
-  );
-}
-
-function Label({ children }: { children: React.ReactNode }) {
-  return (
-    <span className="text-[11px] font-medium tracking-tight text-muted-foreground">
-      {children}
-    </span>
   );
 }
 
@@ -625,9 +742,10 @@ function FontFamilyInput({
   return (
     <SettingRow
       title="Font family"
-      description='Nerd Font name for icons (e.g. "CaskaydiaCove Nerd Font Mono"). Leave blank to use an installed Nerd Font.'
+      description='Terminal font (e.g. "CaskaydiaCove Nerd Font Mono"). Icons render without a Nerd Font; leave blank to use an installed one when found.'
     >
       <input
+        aria-label="Font family"
         type="text"
         value={draft}
         placeholder="Installed Nerd Font"
@@ -636,7 +754,7 @@ function FontFamilyInput({
         onKeyDown={(e) => {
           if (e.key === "Enter") e.currentTarget.blur();
         }}
-        className="h-8 w-48 rounded-md border border-border bg-background px-2.5 text-[12px] outline-none focus:border-foreground/40"
+        className="h-8 w-48 rounded-md border border-border bg-background px-2.5 text-[12px] outline-none placeholder:text-muted-foreground focus:border-ring"
       />
     </SettingRow>
   );

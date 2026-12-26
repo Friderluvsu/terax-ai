@@ -70,7 +70,7 @@ export function AgentSwitcher({ isMiniWindow }: { isMiniWindow?: boolean }) {
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="min-w-60">
-        <div className="px-2 pt-1.5 pb-1 text-[10px] font-medium tracking-wide text-muted-foreground uppercase">
+        <div className="px-2 pt-1.5 pb-1 text-[10.5px] font-medium tracking-wide text-muted-foreground uppercase">
           Built-in
         </div>
         {builtIn.map((a) => {
@@ -115,7 +115,7 @@ export function AgentSwitcher({ isMiniWindow }: { isMiniWindow?: boolean }) {
         {custom.length > 0 ? (
           <>
             <DropdownMenuSeparator />
-            <div className="px-2 pt-1 pb-1 text-[10px] font-medium tracking-wide text-muted-foreground uppercase">
+            <div className="px-2 pt-1 pb-1 text-[10.5px] font-medium tracking-wide text-muted-foreground uppercase">
               Custom
             </div>
             {custom.map((a) => {

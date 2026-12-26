@@ -1,9 +1,20 @@
+import { cn } from "@/lib/utils";
+import { usePreferencesStore } from "@/modules/settings/preferences";
 import { envForSpace, useSpaces } from "@/modules/spaces";
 import type { Tab } from "@/modules/tabs";
+import { labelFor } from "@/modules/tabs/lib/tabLabel";
 import type { TerminalSearchController } from "@/modules/terminal/search/TerminalSearchController";
 import { lazy, Suspense, useEffect, useMemo, useRef } from "react";
 import { selectLiveTerminals } from "./lib/liveTerminals";
-import { findLeafCwd, leafIds } from "./lib/panes";
+import { paneMarginPx, paneMarginStyle } from "./lib/paneGap";
+import {
+  findLeafCwd,
+  leafIds,
+  type PaneEdge,
+  type SplitDir,
+} from "./lib/panes";
+import { usePaneZoomStore, zoomedLeaf } from "./lib/paneZoom";
+import { peekedTab, usePeekStore } from "./lib/peek";
 import {
   beginTerminalResizeInteraction,
   endTerminalResizeInteraction,
@@ -11,7 +22,9 @@ import {
 import { setLeafFontScale, useLeafCell } from "./lib/leafGeometry";
 import { whenSessionReady, writeToSession } from "./lib/terminalSessionApi";
 import { PaneTreeView } from "./PaneTreeView";
+import { PeekView } from "./PeekView";
 import type { TerminalPaneHandle } from "./TerminalPane";
+import { usePaneMotion } from "./usePaneMotion";
 
 const BoardView = lazy(() => import("@/modules/orchestra/board/BoardView"));
 
@@ -24,6 +37,23 @@ type Props = {
   onCwd: (leafId: number, cwd: string) => void;
   onExit: (leafId: number, code: number) => void;
   onFocusLeaf: (tabId: number, leafId: number) => void;
+  /** What pane headers do; without it panes are not framed. */
+  paneActions?: PaneActions;
+};
+
+export type PaneActions = {
+  /** Most panes a tab may hold. */
+  maxPanes: number;
+  split: (tabId: number, leafId: number, dir: SplitDir) => void;
+  close: (tabId: number, leafId: number) => void;
+  move: (
+    tabId: number,
+    leafId: number,
+    targetId: number,
+    edge: PaneEdge | null,
+  ) => void;
+  /** Show a pane's tab and focus the pane. */
+  goTo: (tabId: number, leafId: number) => void;
 };
 
 type Bundle = {
@@ -41,9 +71,27 @@ export function TerminalStack({
   onCwd,
   onExit,
   onFocusLeaf,
+  paneActions,
 }: Props) {
   const spaces = useSpaces((s) => s.spaces);
   const terminals = useMemo(() => selectLiveTerminals(tabs), [tabs]);
+  const zoom = usePaneZoomStore((s) => s.zoomed);
+  const toggleZoom = usePaneZoomStore((s) => s.toggle);
+  const pruneZoom = usePaneZoomStore((s) => s.prune);
+  const paneFrames = usePreferencesStore((s) => s.paneFrames);
+  const framed = paneFrames && paneActions !== undefined;
+  const paneGap = usePreferencesStore((s) => s.paneGap);
+  const peekLeaf = usePeekStore((s) => s.leafId);
+  const closePeek = usePeekStore((s) => s.close);
+  const peekTab = peekedTab(terminals, activeId, peekLeaf);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: switching tabs ends a peek
+  useEffect(() => {
+    closePeek();
+  }, [activeId, closePeek]);
+  useEffect(() => {
+    if (peekLeaf !== null && !peekTab) closePeek();
+  }, [peekLeaf, peekTab, closePeek]);
 
   const registerRef = useRef(registerHandle);
   const searchReadyRef = useRef(onSearchReady);
@@ -79,25 +127,71 @@ export function TerminalStack({
 
   useEffect(() => {
     const live = new Set<number>();
-    for (const t of terminals)
-      for (const id of leafIds(t.paneTree)) live.add(id);
+    const panesByTab = new Map<number, number[]>();
+    for (const t of terminals) {
+      const leaves = leafIds(t.paneTree);
+      panesByTab.set(t.id, leaves);
+      for (const id of leaves) live.add(id);
+    }
     for (const id of bundles.current.keys()) {
       if (!live.has(id)) bundles.current.delete(id);
     }
-  }, [terminals]);
+    pruneZoom(panesByTab);
+  }, [terminals, pruneZoom]);
+
+  const stackRef = useRef<HTMLDivElement>(null);
+  const activeTerminal = terminals.find((t) => t.id === activeId);
+  const activeLeaves = activeTerminal ? leafIds(activeTerminal.paneTree) : [];
+  const zoomedPane = activeTerminal
+    ? zoomedLeaf(zoom[activeId], activeLeaves, activeTerminal.activeLeafId)
+    : null;
+  usePaneMotion(
+    stackRef,
+    activeId,
+    `${activeLeaves.join()}|${zoomedPane}`,
+    zoomedPane !== null,
+  );
 
   return (
-    <div className="relative h-full w-full">
+    <div
+      ref={stackRef}
+      data-terminal-stack=""
+      className={cn(
+        "relative h-full w-full",
+        // Behind the cards' headers and padding when no window canvas draws there
+        // (WebGL fallback); the canvas itself clears to the same colour.
+        framed && "bg-[var(--terminal-background,var(--background))]",
+      )}
+    >
+      {/*
+        The one canvas every WebGPU pane of this window draws into (WebGpuWindowCanvas). It is
+        exempt from the app zoom like the panes, so its CSS pixels are real pixels, and it clips
+        the canvas to the area. Tabs and panes above it are transparent where it shows through.
+      */}
+      <div
+        data-terminal-area=""
+        aria-hidden="true"
+        className="zoom-exempt pointer-events-none absolute inset-0 overflow-hidden"
+      />
       {terminals.map((t) => {
-        const tabVisible = t.id === activeId;
+        // While peeking, the shown tab steps aside so the canvas draws only the peek.
+        const tabVisible = t.id === activeId && !peekTab;
+        const leaves = leafIds(t.paneTree);
         return (
           <div
             key={t.id}
             data-terminal-tab={t.id}
-            className="absolute inset-0"
+            className={cn("absolute", tabVisible && "terax-unveil")}
             style={{
               visibility: tabVisible ? "visible" : "hidden",
               pointerEvents: tabVisible ? "auto" : "none",
+              // Painted as a shadow outside the panes: above the shared terminal
+              // canvas, and not rounded to whole pixels as a border would be, so
+              // it matches the gaps. Each tab keeps its own, so switching tabs
+              // never resizes a hidden terminal.
+              ...paneMarginStyle(
+                framed && !t.board ? paneMarginPx(paneGap, leaves.length) : 0,
+              ),
             }}
             aria-hidden={!tabVisible}
           >
@@ -143,11 +237,60 @@ export function TerminalStack({
                 blocks={t.blocks ?? false}
                 onFocusLeaf={(leafId) => onFocusLeaf(t.id, leafId)}
                 getBundle={getBundle}
+                paneCount={leaves.length}
+                zoomedLeafId={zoomedLeaf(zoom[t.id], leaves, t.activeLeafId)}
+                excludeLeafId={t === peekTab ? peekLeaf : null}
+                gap={paneGap}
+                frame={
+                  framed && paneActions
+                    ? {
+                        tabId: t.id,
+                        canSplit:
+                          leaves.length < paneActions.maxPanes && !t.blocks,
+                        onSplit: (leafId, dir) =>
+                          paneActions.split(t.id, leafId, dir),
+                        onToggleZoom: (leafId) => {
+                          if (leafId !== t.activeLeafId)
+                            onFocusLeaf(t.id, leafId);
+                          toggleZoom(t.id, leaves);
+                        },
+                        onClose: (leafId) => paneActions.close(t.id, leafId),
+                        onMove: (leafId, targetId, edge) =>
+                          paneActions.move(t.id, leafId, targetId, edge),
+                      }
+                    : undefined
+                }
               />
             )}
           </div>
         );
       })}
+      {peekTab && peekLeaf !== null ? (
+        <PeekView
+          leafId={peekLeaf}
+          cwd={findLeafCwd(peekTab.paneTree, peekLeaf)}
+          from={peekFrom(peekTab, spaces)}
+          env={envForSpace(peekTab.spaceId, spaces)}
+          blocks={peekTab.blocks ?? false}
+          margin={paneMarginPx(paneGap, 2)}
+          getBundle={getBundle}
+          onGoTo={() =>
+            paneActions
+              ? paneActions.goTo(peekTab.id, peekLeaf)
+              : onFocusLeaf(peekTab.id, peekLeaf)
+          }
+          onClose={closePeek}
+        />
+      ) : null}
     </div>
   );
+}
+
+function peekFrom(
+  tab: Tab,
+  spaces: readonly { id: string; name: string }[],
+): string {
+  const label = labelFor(tab);
+  const space = spaces.find((s) => s.id === tab.spaceId)?.name;
+  return space ? `${label} in ${space}` : label;
 }

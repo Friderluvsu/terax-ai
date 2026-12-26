@@ -28,6 +28,7 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import { useEffect, useId, useState } from "react";
 import { LspInstallDialog } from "./LspInstallDialog";
 import { resolveLspSwitchState } from "./lspSwitchState";
+import { SettingGroup } from "./SettingGroup";
 import { SettingRow } from "./SettingRow";
 
 export function LspServersGroup() {
@@ -37,27 +38,28 @@ export function LspServersGroup() {
   const servers = allServers(customServers);
 
   return (
-    <div className="flex flex-col gap-2">
-      <div className="flex items-center justify-between">
-        <Label>Language servers</Label>
-        <AddCustomServerDialog customServers={customServers} />
-      </div>
-      {servers.map((server) => (
-        <ServerRow
-          key={server.id}
-          server={server}
-          enabled={activation[server.id] === "enabled"}
-          custom={customServers.some((c) => c.id === server.id)}
-          customServers={customServers}
-          onInstall={() => setInstallTarget(server)}
-        />
-      ))}
+    <>
+      <SettingGroup
+        title="Language servers"
+        action={<AddCustomServerDialog customServers={customServers} />}
+      >
+        {servers.map((server) => (
+          <ServerRow
+            key={server.id}
+            server={server}
+            enabled={activation[server.id] === "enabled"}
+            custom={customServers.some((c) => c.id === server.id)}
+            customServers={customServers}
+            onInstall={() => setInstallTarget(server)}
+          />
+        ))}
+      </SettingGroup>
       <LspInstallDialog
         key={installTarget?.id ?? "closed"}
         server={installTarget}
         onClose={() => setInstallTarget(null)}
       />
-    </div>
+    </>
   );
 }
 

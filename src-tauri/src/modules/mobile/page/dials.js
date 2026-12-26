@@ -1,0 +1,1018 @@
+// More pictures for the Agents view, beside the orbit, ported from the agent picture concepts and
+// driven by the real agents and their real state changes.
+//   atom:     an orbit per state, an electron per agent jumping orbits on a change.
+//   droplets: a card per project holding a liquid drop per agent, popping when its state changes.
+(function (root) {
+  "use strict";
+
+  const SIZE = 340;
+  const KX = 170;
+  const TAU = Math.PI * 2;
+  const PI = Math.PI;
+  const DEG = Math.PI / 180;
+  const S3 = ["needs", "work", "done"];
+  const KH = { needs: [25, 95, 53], work: [156, 84, 42], done: [217, 91, 60], idle: [222, 9, 45] };
+  const KCOL = { needs: "#f97316", work: "#10b981", done: "#3b82f6", idle: "#6b7280" };
+  const C = { bg: "#101114", shell: "#c6e48b", fg: "#e6e6e8", muted: "#8b8d96", needs: "#f0a04b", work: "#4ec98b", done: "#5b9cf6", idle: "#5c5e68", exit: "#5c5e68" };
+  const SN = { needs: "Needs you", work: "Working", done: "Finished", idle: "Idle", exit: "Exited" };
+  const LANE = { needs: "needs", work: "working", done: "ended", idle: "ended" };
+  const IDLE_ROW = 24;
+  const TONE = { needs: KH.needs, working: KH.work, ended: KH.done };
+  const SANS = 'ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif';
+  const MONO = 'ui-monospace, "SF Mono", Menlo, Consolas, monospace';
+  const FRAME_MS = 33;
+  const KINDS = ["droplets", "atom"];
+  // Canvas heights at 340 wide: the card designs are 340 by 300, the state pictures 340 by 400.
+  // Droplets grow to what they hold.
+  const HEIGHT = { atom: 400 };
+  const NY = 172;
+  // The pictures that fill their width start below the picture button in the view's top corner.
+  const DISC_BOX = { x: 12, y: 38, w: 316 };
+  const DISC_CARD = { pad: 12, head: 36, gap: 8, minW: 112 };
+  const DISC_RADII = [24, 20, 16, 13, 10];
+  const DISC_MAX_H = 420;
+  const DISC_FOOT = 34;
+  const SUB_DROPS = 3;
+  // Where sub-agent drops bud off their agent: up and to the right, in radians from the right.
+  const SUB_ANGLES = [48 * DEG, 18 * DEG, -12 * DEG];
+  const ORBIT_ROT = { needs: 90 * DEG, work: -30 * DEG, done: 30 * DEG };
+  const ORBIT_SPD = { needs: 0.35, work: 1.6, done: 0.6 };
+  const INITIALS = { claude: "CL", codex: "CX", antigravity: "AG", cursor: "CU", opencode: "OC", pi: "PI", grok: "GK" };
+
+  const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
+  const pulse = (t, speed = 4) => 0.5 + 0.5 * Math.sin(t * speed);
+  const ease2 = (t) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
+  const sum = (list) => list.reduce((total, value) => total + value, 0);
+
+  function rgba(hex, alpha) {
+    const n = Number.parseInt(hex.slice(1), 16);
+    return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${alpha})`;
+  }
+
+  /**
+   * The dial's state for an orbit body. Done is a finished turn nobody has checked yet; a checked,
+   * exited or closed agent is idle, which no picture counts or draws as done.
+   */
+  function stateOf(status) {
+    if (status === "needs") return "needs";
+    if (status === "working") return "work";
+    if (status === "done") return "done";
+    return "idle";
+  }
+
+  /** Two letters for an agent's mark: the known agents' own, else its capitals or first letters. */
+  function initialsOf(name) {
+    const text = String(name || "");
+    const known = INITIALS[text.toLowerCase()];
+    if (known) return known;
+    const caps = text.match(/[A-Z]/g);
+    if (caps && caps.length >= 2) return caps.slice(0, 2).join("");
+    return text.replace(/[^A-Za-z0-9]/g, "").slice(0, 2).toUpperCase();
+  }
+
+  /**
+   * Packs blocks ({w, h}) in order into lines no wider than width, gapX apart, each line centred.
+   * Returns the lines and each block's x and line, or null when a block is too wide.
+   */
+  function flow(blocks, width, gapX) {
+    const lines = [];
+    let line = null;
+    for (const [index, block] of blocks.entries()) {
+      if (block.w > width + 1e-6) return null;
+      if (!line || line.w + gapX + block.w > width + 1e-6) {
+        line = { w: block.w, h: block.h, items: [index] };
+        lines.push(line);
+      } else {
+        line.w += gapX + block.w;
+        line.h = Math.max(line.h, block.h);
+        line.items.push(index);
+      }
+    }
+    const places = [];
+    lines.forEach((each, at) => {
+      let x = (width - each.w) / 2;
+      for (const index of each.items) {
+        places[index] = { x, line: at };
+        x += blocks[index].w + gapX;
+      }
+    });
+    return { lines, places };
+  }
+
+  /**
+   * Droplets: a card per project, in name order, holding a drop per agent with its name under
+   * it. Cards flow into rows (a small project shares a row, a big one takes it whole) and stretch
+   * to fill it; drops shrink from radius 24 until the cards fit in DISC_MAX_H.
+   */
+  function discCards(sizes) {
+    const box = DISC_BOX;
+    let built = null;
+    for (const r of DISC_RADII) {
+      built = discCardsAt(sizes, box, r);
+      if (built.bottom - box.y <= DISC_MAX_H) return built;
+    }
+    return built;
+  }
+
+  function discCardsAt(sizes, box, r) {
+    const { pad, head, gap, minW } = DISC_CARD;
+    // Room beside each drop for its sub-agent buds and shell badge.
+    const side = 24;
+    const px = 2 * r + side;
+    const row = 2 * r + 16;
+    const py = row + 8;
+    const colsFor = (w) => Math.max(1, Math.floor((w - 2 * pad + side) / px));
+    const heightFor = (n, w) => {
+      const rows = Math.ceil(n / colsFor(w));
+      return head + rows * row + (rows - 1) * 8 + pad;
+    };
+    const natural = sizes.map((n) => clamp(2 * pad + n * px - side, minW, box.w));
+    const lines = [];
+    let current = null;
+    natural.forEach((w, index) => {
+      if (!current || current.w + gap + w > box.w + 1e-6) {
+        current = { w, items: [index] };
+        lines.push(current);
+      } else {
+        current.w += gap + w;
+        current.items.push(index);
+      }
+    });
+    const cards = [];
+    const pts = [];
+    let y = box.y;
+    for (const each of lines) {
+      const extra = (box.w - each.w) / each.items.length;
+      const widths = each.items.map((index) => natural[index] + extra);
+      const h = Math.max(...each.items.map((index, at) => heightFor(sizes[index], widths[at])));
+      let x = box.x;
+      each.items.forEach((index, at) => {
+        const w = widths[at];
+        const n = sizes[index];
+        const cols = Math.min(n, colsFor(w));
+        cards[index] = { x, y, w, h };
+        pts[index] = Array.from({ length: n }, (_, j) => {
+          const line = Math.floor(j / cols);
+          const inLine = Math.min(cols, n - line * cols);
+          return { x: x + w / 2 + ((j % cols) - (inLine - 1) / 2) * px, y: y + head + r + line * py };
+        });
+        x += w + gap;
+      });
+      y += h + gap;
+    }
+    return { r, cards, pts, bottom: lines.length ? y - gap : box.y };
+  }
+
+  /** A point on a state's orbit in the atom. */
+  function orbitPoint(st, th) {
+    const r = ORBIT_ROT[st];
+    const x = 112 * Math.cos(th);
+    const y = 40 * Math.sin(th);
+    return [KX + x * Math.cos(r) - y * Math.sin(r), NY + 10 + x * Math.sin(r) + y * Math.cos(r)];
+  }
+
+  function hs(h, alpha = 1, dl = 0) {
+    return `hsla(${h[0].toFixed(1)},${h[1].toFixed(1)}%,${clamp(h[2] + dl, 0, 100).toFixed(1)}%,${alpha})`;
+  }
+
+  function toRgb([h, sat, light]) {
+    const s1 = sat / 100;
+    const l1 = light / 100;
+    const k = (n) => (n + h / 30) % 12;
+    const a = s1 * Math.min(l1, 1 - l1);
+    return [0, 8, 4].map((n) => l1 - a * Math.max(-1, Math.min(k(n) - 3, 9 - k(n), 1)));
+  }
+
+  function toHsl([r, g, b]) {
+    const max = Math.max(r, g, b);
+    const min = Math.min(r, g, b);
+    const light = (max + min) / 2;
+    const d = max - min;
+    if (!d) return [0, 0, light * 100];
+    const sat = d / (1 - Math.abs(2 * light - 1));
+    let h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    h = (h * 60 + 360) % 360;
+    return [h, sat * 100, light * 100];
+  }
+
+  /** A colour between two, blended in RGB so amber to blue never passes through red or violet. */
+  function hmix(a, b, p) {
+    if (p <= 0) return a;
+    if (p >= 1) return b;
+    const x = toRgb(a);
+    const y = toRgb(b);
+    return toHsl(x.map((value, index) => value + (y[index] - value) * p));
+  }
+
+  function near(current, target) {
+    let d = (target - current) % TAU;
+    if (d > Math.PI) d -= TAU;
+    if (d < -Math.PI) d += TAU;
+    return current + d;
+  }
+
+  function rr(c, x, y, w, h, r) {
+    const k = Math.max(0, Math.min(r, w / 2, h / 2));
+    c.beginPath();
+    c.moveTo(x + k, y);
+    c.arcTo(x + w, y, x + w, y + h, k);
+    c.arcTo(x + w, y + h, x, y + h, k);
+    c.arcTo(x, y + h, x, y, k);
+    c.arcTo(x, y, x + w, y, k);
+    c.closePath();
+  }
+
+  function txt(c, s, x, y, color, size = 10, align = "center", font = SANS, weight = 600) {
+    c.font = `${weight} ${size}px ${font}`;
+    c.textAlign = align;
+    c.textBaseline = "middle";
+    c.fillStyle = color;
+    c.fillText(s, x, y);
+    return c.measureText(s).width;
+  }
+
+  /**
+   * Whether the phone can drive the agent: a pencil for one in Terax's own terminals, an eye for
+   * one MenuTools sees elsewhere. Drawn about 2s wide around x, y.
+   */
+  function access(c, x, y, s, color, control) {
+    c.save();
+    c.translate(x, y);
+    c.strokeStyle = color;
+    c.fillStyle = color;
+    c.lineJoin = "round";
+    c.lineCap = "round";
+    if (control) {
+      c.rotate(-Math.PI / 4);
+      c.lineWidth = s * 0.62;
+      c.lineCap = "butt";
+      c.beginPath();
+      c.moveTo(-s * 0.95, 0);
+      c.lineTo(s * 0.4, 0);
+      c.stroke();
+      c.beginPath();
+      c.moveTo(s * 0.52, -s * 0.31);
+      c.lineTo(s * 1.05, 0);
+      c.lineTo(s * 0.52, s * 0.31);
+      c.closePath();
+      c.fill();
+    } else {
+      c.lineWidth = Math.max(1, s * 0.22);
+      c.beginPath();
+      c.moveTo(-s, 0);
+      c.quadraticCurveTo(0, -s * 1.15, s, 0);
+      c.quadraticCurveTo(0, s * 1.15, -s, 0);
+      c.closePath();
+      c.stroke();
+      c.beginPath();
+      c.arc(0, 0, s * 0.34, 0, TAU);
+      c.fill();
+    }
+    c.restore();
+  }
+
+  /** A name with the access mark before it, centred on x. */
+  function namedLabel(c, name, x, y, width, color, size, control) {
+    const s = size * 0.5;
+    const gap = s * 2 + 3;
+    const font = `600 ${size}px ${SANS}`;
+    const label = fit(c, name, Math.max(10, width - gap), font);
+    c.font = font;
+    const left = x - (gap + c.measureText(label).width) / 2;
+    access(c, left + s, y, s, control ? C.fg : C.muted, control);
+    txt(c, label, left + gap, y, color, size, "left", SANS, 600);
+  }
+
+  /** Text cut with an ellipsis to fit width at the given font. */
+  function fit(c, value, width, font) {
+    const text = String(value ?? "");
+    c.font = font;
+    if (c.measureText(text).width <= width) return text;
+    let n = text.length;
+    while (n > 0 && c.measureText(`${text.slice(0, n)}…`).width > width) n -= 1;
+    return n ? `${text.slice(0, n)}…` : "";
+  }
+
+  class Dial {
+    /** handlers: pick(key), project(name), lane(name). */
+    constructor(host, handlers) {
+      this.host = host;
+      this.handlers = handlers;
+      this.kind = null;
+      this.agents = new Map();
+      this.counts = { needs: 0, work: 0, done: 0, idle: 0 };
+      this.view = { focus: null, project: null, sun: { count: 0, label: "", kind: "" } };
+      this.store = {};
+      this.waves = [];
+      this.hits = [];
+      this.active = false;
+      this.frame = 0;
+      this.last = 0;
+      this.scale = 1;
+      this.h = SIZE;
+      this.busy = false;
+      this.reduced = root.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+
+      host.classList.add("dial");
+      this.canvas = document.createElement("canvas");
+      this.canvas.className = "dial-canvas";
+      this.canvas.setAttribute("role", "img");
+      host.append(this.canvas);
+      this.c = this.canvas.getContext("2d");
+      this.canvas.addEventListener("click", (event) => this.tap(event));
+      root.addEventListener?.("resize", () => this.draw(0));
+    }
+
+    heightOf(kind) {
+      if (kind === "droplets") return this.discsLayout().bottom + 6 + (this.counts.idle ? IDLE_ROW : 0) + DISC_FOOT;
+      return HEIGHT[kind] ?? SIZE;
+    }
+
+    fit() {
+      const width = this.host.clientWidth;
+      if (!width) return false;
+      this.h = this.heightOf(this.kind);
+      const side = Math.min(width, 400);
+      const px = Math.round(side * Math.min(3, root.devicePixelRatio || 1));
+      const py = Math.round((px * this.h) / SIZE);
+      if (this.canvas.width !== px || this.canvas.height !== py) {
+        this.canvas.width = px;
+        this.canvas.height = py;
+      }
+      const tall = `${(side * this.h) / SIZE}px`;
+      this.canvas.style.width = `${side}px`;
+      this.canvas.style.height = tall;
+      this.host.style.height = tall;
+      this.scale = px / SIZE;
+      return true;
+    }
+
+    setKind(kind) {
+      const next = KINDS.includes(kind) ? kind : "droplets";
+      if (next === this.kind) return;
+      this.kind = next;
+      this.waves = [];
+      for (const agent of this.agents.values()) {
+        agent.fired = true;
+        agent.slotFired = true;
+      }
+      this.draw(0);
+      this.run();
+    }
+
+    /** bodies: the orbit's bodies. view: {focus, project, sun: {count, label, kind}}. */
+    update(bodies, view) {
+      const now = performance.now() / 1000;
+      this.view = view;
+      const counts = { needs: 0, work: 0, done: 0, idle: 0 };
+      const seen = new Set();
+      for (const body of bodies) {
+        const st = stateOf(body.status);
+        const slot = st;
+        counts[slot] += 1;
+        seen.add(body.key);
+        let agent = this.agents.get(body.key);
+        if (!agent) {
+          agent = { key: body.key, st, prev: st, since: -99, fired: true, slot, slotPrev: slot, slotSince: -99, slotFired: true };
+          this.agents.set(body.key, agent);
+        } else {
+          if (agent.st !== st) {
+            agent.prev = agent.st;
+            agent.st = st;
+            agent.since = now;
+            agent.fired = false;
+          }
+          if (agent.slot !== slot) {
+            agent.slotPrev = agent.slot;
+            agent.slot = slot;
+            agent.slotSince = now;
+            agent.slotFired = false;
+          }
+        }
+        agent.project = body.project;
+        agent.label = body.label;
+        agent.name = body.name || "Agent";
+        agent.initials = initialsOf(agent.name);
+        agent.ask = body.ask || null;
+        agent.files = Number.isFinite(body.files) ? body.files : null;
+        agent.worked = body.worked ?? 0;
+        agent.base = body.base ?? null;
+        agent.exited = body.exited === true;
+        agent.subagents = body.subagents ?? 0;
+        agent.shells = body.shells ?? 0;
+        agent.control = body.control === true;
+      }
+      for (const key of [...this.agents.keys()]) if (!seen.has(key)) this.agents.delete(key);
+      this.counts = counts;
+      this.canvas.setAttribute("aria-label", `${counts.needs} ${counts.needs === 1 ? "needs" : "need"} you, ${counts.work} working, ${counts.done} done, ${counts.idle} idle`);
+      this.draw(0);
+      this.run();
+    }
+
+    setActive(on) {
+      this.active = on;
+      this.run();
+    }
+
+    run() {
+      const go = this.active && !this.reduced && this.agents.size > 0;
+      if (go && !this.frame) {
+        this.last = 0;
+        this.frame = requestAnimationFrame((time) => this.tick(time));
+      }
+      if (!go && this.frame) {
+        cancelAnimationFrame(this.frame);
+        this.frame = 0;
+      }
+    }
+
+    tick(time) {
+      this.frame = 0;
+      if (!this.active || this.agents.size === 0) return;
+      if (!this.last || time - this.last >= FRAME_MS) {
+        const dt = this.last ? Math.min(0.05, (time - this.last) / 1000) : 0;
+        this.last = time;
+        this.draw(dt);
+        // Nothing left to move: sleep until the next update, tap or kind change.
+        if (!this.busy) return;
+      }
+      this.frame = requestAnimationFrame((next) => this.tick(next));
+    }
+
+    tap(event) {
+      const rect = this.canvas.getBoundingClientRect();
+      if (!rect.width) return;
+      const x = ((event.clientX - rect.left) / rect.width) * SIZE;
+      const y = ((event.clientY - rect.top) / rect.height) * this.h;
+      let best = null;
+      for (const hit of this.hits) {
+        const d = hit.w ? (x >= hit.x && x <= hit.x + hit.w && y >= hit.y && y <= hit.y + hit.h ? 0 : Infinity) : Math.hypot(hit.x - x, hit.y - y);
+        if (d > (hit.r ?? 0)) continue;
+        // A backdrop (a whole project card) takes a tap only when nothing on it does; a mark on a
+        // drop (its sub-agents or shells) wins over the drop.
+        const rank = (hit.back ? 1e6 : 0) + (hit.part ? -1e6 : 0) + d;
+        if (!best || rank < best.rank) best = { ...hit, rank };
+      }
+      // A tap beside every agent steps back one level: a picked agent goes first (its project stays
+      // picked), then the project. With an agent picked, a project card's backdrop does the same.
+      if (!best || (!best.key && this.view.focus)) {
+        if (this.view.focus || this.view.project) this.handlers.clear?.();
+        return;
+      }
+      if (best.part) this.handlers.detail?.(best.key, best.part);
+      else if (best.key) this.handlers.pick(best.key);
+      else if (best.project) this.handlers.project(best.project);
+      else if (best.lane) this.handlers.lane(best.lane);
+    }
+
+    spring(s, key, target, dt, k = 180, d = 13) {
+      const v = `${key}v`;
+      if (s[key] === undefined || this.reduced) {
+        s[key] = target;
+        s[v] = 0;
+        return;
+      }
+      let steps = Math.max(1, Math.ceil(dt / 0.012));
+      const h = dt / steps;
+      while (steps-- > 0 && h > 0) {
+        s[v] += (k * (target - s[key]) - d * s[v]) * h;
+        s[key] += s[v] * h;
+      }
+      if (Math.abs(s[v]) > 1e-3 || Math.abs(target - s[key]) > 1e-3) this.busy = true;
+      else {
+        s[key] = target;
+        s[v] = 0;
+      }
+    }
+
+    /** Progress of a timed effect that started at t0, 1 once over (and always under reduced motion). */
+    prog(t, t0, dur) {
+      if (this.reduced) return 1;
+      const u = clamp((t - t0) / dur, 0, 1);
+      if (u < 1) this.busy = true;
+      return u;
+    }
+
+    /** The agent's colour in the state pictures, easing from its old state's into its new one. */
+    tint(agent, t) {
+      return hmix(KH[agent.slotPrev], KH[agent.slot], ease2(this.prog(t, agent.slotSince, 0.65)));
+    }
+
+    /** The state pictures' arrivals: once per move between the three states, delay after it. */
+    landings(t, delay, land) {
+      for (const agent of this.agents.values()) {
+        if (agent.slotFired) continue;
+        if (t - agent.slotSince < delay) {
+          this.busy = true;
+          continue;
+        }
+        agent.slotFired = true;
+        if (!this.reduced) land(agent);
+      }
+    }
+
+    /** Idle agents in key order. */
+    idle() {
+      return [...this.agents.values()].filter((agent) => agent.st === "idle").sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+    }
+
+    /**
+     * Idle agents as one small row centred on y: how many, then a mark each (nine at most, dashed
+     * when the agent exited), each tappable like its card.
+     */
+    idleRow(c, y) {
+      const list = this.idle();
+      if (!list.length) return;
+      const shown = list.slice(0, 9);
+      const more = list.length - shown.length;
+      const label = `${list.length} idle`;
+      c.font = `600 9px ${SANS}`;
+      const lw = c.measureText(label).width;
+      let x = KX - (lw + 10 + shown.length * 20 + (more ? 20 : 0)) / 2;
+      txt(c, label, x, y + 0.5, C.muted, 9, "left", SANS, 600);
+      this.hits.push({ x: x + lw / 2, y, r: Math.max(14, lw / 2 + 4), lane: LANE.idle });
+      x += lw + 18;
+      for (const a of shown) {
+        c.globalAlpha = this.dimmed(a) ? 0.25 : 1;
+        c.lineWidth = 1;
+        if (a.exited) c.setLineDash([2, 2]);
+        this.dot(c, x, y, 8, "#17181c", this.view.focus === a.key ? "rgba(255,255,255,0.85)" : "rgba(255,255,255,0.24)");
+        c.setLineDash([]);
+        txt(c, a.initials, x, y + 0.5, C.muted, 6.5, "center", MONO, 700);
+        this.hits.push({ x, y, r: 10, key: a.key });
+        x += 20;
+      }
+      c.globalAlpha = 1;
+      if (more) txt(c, `+${more}`, x - 6, y + 0.5, C.muted, 8.5, "left", MONO, 600);
+    }
+
+    /** Projects in name order, each with its agents in key order; idle agents have their own row. */
+    groups() {
+      const byProject = new Map();
+      for (const agent of this.agents.values()) {
+        if (agent.st === "idle") continue;
+        const list = byProject.get(agent.project) ?? [];
+        list.push(agent);
+        byProject.set(agent.project, list);
+      }
+      const order = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+      return [...byProject]
+        .sort((a, b) => order(a[0], b[0]))
+        .map(([project, agents]) => ({ project, agents: agents.sort((a, b) => order(a.key, b.key)) }));
+    }
+
+    dimmed(agent) {
+      const { focus, project } = this.view;
+      return (focus && focus !== agent.key) || (project && project !== agent.project);
+    }
+
+    draw(dt) {
+      if (!this.kind || !this.fit()) return;
+      const c = this.c;
+      const t = performance.now() / 1000;
+      c.setTransform(this.scale, 0, 0, this.scale, 0, 0);
+      c.clearRect(0, 0, SIZE, this.h);
+      this.hits = [];
+      const always = this.kind === "atom" || this.kind === "droplets";
+      this.busy = this.counts.needs > 0 || this.counts.work > 0 || (always && this.agents.size > 0);
+      const s = this.store[this.kind] ?? (this.store[this.kind] = { dt: 0 });
+      s.dt = dt;
+      c.save();
+      try {
+        this[this.kind](c, s, t, dt);
+      } finally {
+        c.restore();
+        c.shadowBlur = 0;
+        c.globalAlpha = 1;
+        c.setLineDash([]);
+      }
+      this.drawWaves(c, t);
+    }
+
+    /** The card designs' plain page. */
+    paper(c) {
+      c.fillStyle = C.bg;
+      c.fillRect(0, 0, SIZE, this.h);
+    }
+
+    /** The state pictures' navy ground. */
+    navy(c) {
+      const g = c.createRadialGradient(KX, 110, 10, KX, NY, 280);
+      g.addColorStop(0, "#162038");
+      g.addColorStop(0.6, "#0a0f1b");
+      g.addColorStop(1, "#05070c");
+      c.fillStyle = g;
+      c.fillRect(0, 0, SIZE, this.h);
+    }
+
+    /** The state pictures' panel: a dark rounded tile on the dial's navy. */
+    panel(c) {
+      this.navy(c);
+      rr(c, 26, 22, 288, 322, 62);
+      const g2 = c.createLinearGradient(0, 22, 0, 344);
+      g2.addColorStop(0, "#141c30");
+      g2.addColorStop(1, "#0a0e19");
+      c.fillStyle = g2;
+      c.fill();
+      c.strokeStyle = "rgba(255,255,255,0.09)";
+      c.lineWidth = 1;
+      c.stroke();
+    }
+
+    /** The counts under a state picture, each tappable to its lane; idle agents only when any. */
+    caption(c, y, idle = true) {
+      const items = [
+        ["needs", this.counts.needs === 1 ? "needs you" : "need you"],
+        ["work", "working"],
+        ["done", "done"],
+      ];
+      if (idle && this.counts.idle) items.push(["idle", "idle"]);
+      c.font = `600 9px ${SANS}`;
+      const ws = items.map(([st, label]) => c.measureText(`${this.counts[st]} ${label}`).width + 10);
+      let x = KX - (sum(ws) + 28) / 2;
+      items.forEach(([st, label], index) => {
+        this.dot(c, x + 3, y, 3, KCOL[st]);
+        txt(c, `${this.counts[st]} ${label}`, x + 10, y + 0.5, C.muted, 9, "left", SANS, 600);
+        this.hits.push({ x: x + ws[index] / 2, y, r: Math.max(14, ws[index] / 2), lane: LANE[st] });
+        x += ws[index] + 14;
+      });
+    }
+
+    glowDot(c, x, y, r, h, glow = 12, alpha = 1, dl = 0) {
+      c.shadowColor = hs(h);
+      c.shadowBlur = glow * this.scale;
+      this.dot(c, x, y, r, hs(h, alpha, dl));
+      c.shadowBlur = 0;
+    }
+
+    bigNum(c, n, x, y, st, size = 19) {
+      txt(c, String(n), x, y, n ? hs(KH[st], 1, 12) : "rgba(255,255,255,0.2)", size, "center", SANS, 700);
+      this.hits.push({ x, y, r: 16, lane: LANE[st] });
+    }
+
+    /** The droplets' cards for the current projects, rebuilt only when their sizes change. */
+    discsLayout() {
+      const groups = this.groups();
+      const key = groups.map((group) => `${group.project}:${group.agents.length}`).join("|");
+      if (this.discKey !== key) {
+        this.discKey = key;
+        this.discLay = groups.length ? discCards(groups.map((group) => group.agents.length)) : { r: 24, cards: [], pts: [], bottom: DISC_BOX.y + 96 };
+      }
+      return this.discLay;
+    }
+
+    droplets(c, s, t) {
+      this.cardPicture(c, s, t, "droplet");
+    }
+
+    /** A card per project, a droplet per agent, with idle agents and counts. */
+    cardPicture(c, s, t, piece) {
+      this.navy(c);
+      const groups = this.groups();
+      const layout = this.discsLayout();
+      const at = new Map();
+      groups.forEach((group, gi) => group.agents.forEach((a, j) => at.set(a.key, layout.pts[gi][j])));
+      this.landings(t, 0.3, (a) => {
+        const p = at.get(a.key);
+        if (p) this.waves.push({ at: t, x: p.x, y: p.y, h: KH[a.slot] });
+        if (piece === "droplet") s[`d${a.key}v`] = (s[`d${a.key}v`] ?? 0) + 3.2;
+      });
+      if (!groups.length) {
+        txt(c, this.counts.idle ? "No active agents" : "No agents", KX, (DISC_BOX.y + layout.bottom) / 2, C.muted, 10, "center", SANS, 600);
+      }
+      let order = 0;
+      groups.forEach((group, gi) => {
+        const card = layout.cards[gi];
+        const picked = this.view.project === group.project;
+        c.globalAlpha = this.view.project && !picked ? 0.35 : 1;
+        this.discCard(c, card, picked);
+        this.cardHead(c, card, group);
+        c.globalAlpha = 1;
+        group.agents.forEach((a, j) => {
+          const p = layout.pts[gi][j];
+          this[piece](c, s, t, a, p.x, p.y, layout.r, order);
+          order += 1;
+        });
+      });
+      const foot = layout.bottom + 6;
+      this.idleRow(c, foot + IDLE_ROW / 2);
+      this.caption(c, this.h - DISC_FOOT / 2, false);
+    }
+
+    /** A wobbling outline: calm when done, quivering when asking, sloshing while working. */
+    blobPath(c, x, y, R, wob, ph) {
+      c.beginPath();
+      for (let q = 0; q <= 48; q += 1) {
+        const th = (q / 48) * TAU;
+        const r = R + wob * (Math.sin(th * 3 + ph) * 2.4 + Math.sin(th * 5 - ph * 0.7) * 1.5);
+        if (q) c.lineTo(x + Math.cos(th) * r, y + Math.sin(th) * r);
+        else c.moveTo(x + Math.cos(th) * r, y + Math.sin(th) * r);
+      }
+      c.closePath();
+    }
+
+    /**
+     * One agent's droplet and its name: liquid in its state's colour, easing to the new colour and
+     * popping when the state changes; bubbles rise in it while it works.
+     */
+    droplet(c, s, t, a, x, y, r, i) {
+      const key = `d${a.key}`;
+      this.spring(s, key, 1, s.dt, 160, 8);
+      const st = a.slot;
+      const h = this.tint(a, t);
+      const u = r / 31;
+      // A finished drop breathes slowly, so it reads as settled rather than frozen.
+      const breath = st === "done" && !this.reduced ? 1 + 0.018 * Math.sin(t * 1.1 + i * 1.9) : 1;
+      const R = r * clamp(s[key], 0.6, 1.5) * (st === "needs" ? 1 + 0.05 * pulse(t, 5) : breath);
+      const wob = (st === "work" ? 1.3 : st === "needs" ? 0.6 : 0.45) * u;
+      const ph = t * (st === "work" ? 1.6 : st === "needs" ? 1.2 : 0.55) + i * 1.7;
+      // A working drop also bobs a little, so it reads as busy from across the room.
+      if (st === "work" && !this.reduced) y += Math.sin(t * 1.2 + i * 1.3) * 1.1 * u;
+      c.globalAlpha = this.dimmed(a) ? 0.25 : 1;
+      const picked = this.view.focus === a.key;
+      this.blobPath(c, x, y, R, wob, ph);
+      const g = c.createRadialGradient(x - R * 0.35, y - R * 0.4, R * 0.1, x, y, R * 1.1);
+      g.addColorStop(0, hs(h, 1, 24));
+      g.addColorStop(0.55, hs(h, 1));
+      g.addColorStop(1, hs(h, 1, -16));
+      c.shadowColor = hs(h);
+      c.shadowBlur = (st === "needs" ? 10 + 10 * pulse(t, 5) : st === "done" ? 5 : 12) * this.scale * u;
+      c.fillStyle = g;
+      c.fill();
+      // The picked drop lights its own edge, wobbling with it, instead of wearing a ring.
+      if (picked) {
+        c.shadowColor = hs(h, 1, 20);
+        c.shadowBlur = 14 * this.scale * u;
+        c.lineWidth = 2.2 * u;
+        c.strokeStyle = hs(h, 1, 32);
+        c.stroke();
+      }
+      c.shadowBlur = 0;
+      if (st === "work" && !this.reduced) {
+        c.save();
+        this.blobPath(c, x, y, R, wob, ph);
+        c.clip();
+        for (let b = 0; b < 3; b += 1) {
+          const p = (t * 0.32 + b / 3 + i * 0.13) % 1;
+          const bx = x + (b - 1) * R * 0.36 + Math.sin(t * 1.4 + b + i) * R * 0.06;
+          const by = y + R * 0.7 - p * R * 1.4;
+          this.dot(c, bx, by, R * (0.07 + 0.03 * (1 - p)), `rgba(255,255,255,${0.5 * (1 - p)})`);
+        }
+        c.restore();
+      }
+      c.beginPath();
+      c.ellipse(x - R * 0.32, y - R * 0.48, R * 0.28, R * 0.13, -0.5, 0, TAU);
+      c.fillStyle = "rgba(255,255,255,0.45)";
+      c.fill();
+      c.save();
+      c.translate(x, y);
+      c.scale(u, u);
+      c.lineCap = "round";
+      c.lineJoin = "round";
+      if (st === "needs") {
+        c.font = `800 28px ${SANS}`;
+        c.textAlign = "center";
+        c.textBaseline = "middle";
+        c.fillStyle = "#1a0a02";
+        c.fillText("?", 0, 3);
+      } else if (st === "done") {
+        c.strokeStyle = "#06142e";
+        c.lineWidth = 4.2;
+        c.beginPath();
+        c.moveTo(-10, 2);
+        c.lineTo(-3, 9);
+        c.lineTo(11, -6);
+        c.stroke();
+      }
+      c.restore();
+      this.subDrops(c, t, a, x, y, r, h, i);
+      this.shellBadge(c, a, x, y, r);
+      namedLabel(c, a.name, x, y + r + 10, 2 * r + 12, st === "needs" ? C.needs : C.muted, 8.5, a.control);
+      c.globalAlpha = 1;
+      this.hits.push({ x: x - r - 6, y: y - r - 6, w: 2 * r + 12, h: 2 * r + 22, r: 0, key: a.key });
+    }
+
+    /**
+     * Sub-agents: small drops of the agent's own liquid just beside its right side, apart from it,
+     * each wobbling on its own like the agent's drop, at most three; with more, the last one
+     * carries the count of the rest.
+     */
+    subDrops(c, t, a, x, y, r, h, i) {
+      const n = Math.max(0, a.subagents | 0);
+      if (!n) return;
+      const shown = Math.min(n, SUB_DROPS);
+      const sr = Math.max(4, r * 0.27);
+      // A gentler wobble than the parent's: its lobes on a shape this small would read as petals.
+      const wob = this.reduced ? 0 : (a.slot === "work" ? 0.7 : 0.4) * (sr / 31);
+      for (let k = 0; k < shown; k += 1) {
+        const th = SUB_ANGLES[k] + (this.reduced ? 0 : Math.sin(t * 1.6 + i + k * 2.1) * 0.06);
+        const d = r + sr + 4 + (this.reduced ? 0 : Math.sin(t * 2.3 + k + i) * 0.6);
+        const sx = x + Math.cos(th) * d;
+        const sy = y - Math.sin(th) * d;
+        const ph = t * 2.1 + k * 2.4 + i * 1.7;
+        const g = c.createRadialGradient(sx - sr * 0.35, sy - sr * 0.4, sr * 0.1, sx, sy, sr * 1.1);
+        g.addColorStop(0, hs(h, 1, 24));
+        g.addColorStop(0.6, hs(h, 1));
+        g.addColorStop(1, hs(h, 1, -14));
+        this.blobPath(c, sx, sy, sr, wob, ph);
+        c.shadowColor = hs(h);
+        c.shadowBlur = 6 * this.scale * (sr / 10);
+        c.fillStyle = g;
+        c.fill();
+        c.shadowBlur = 0;
+        const more = k === shown - 1 && n > SUB_DROPS ? n - SUB_DROPS + 1 : 0;
+        if (more) txt(c, `+${more}`, sx, sy + 0.5, "#0b0f1a", Math.max(6, sr * 1.05), "center", SANS, 800);
+        else {
+          c.beginPath();
+          c.ellipse(sx - sr * 0.3, sy - sr * 0.42, sr * 0.3, sr * 0.15, -0.5, 0, TAU);
+          c.fillStyle = "rgba(255,255,255,0.45)";
+          c.fill();
+        }
+        this.hits.push({ x: sx, y: sy, r: Math.max(9, sr + 4), key: a.key, part: "subagents" });
+      }
+    }
+
+    /** Background shells: a square terminal badge with a prompt on the drop's upper left, with their count. */
+    shellBadge(c, a, x, y, r) {
+      const n = Math.max(0, a.shells | 0);
+      if (!n) return;
+      const size = Math.max(5.5, r * 0.24);
+      c.font = `800 ${size}px ${MONO}`;
+      const text = n > 1 ? `>_${n}` : ">_";
+      const w = Math.max(size * 1.9, c.measureText(text).width + size * 0.7);
+      const bh = size * 1.5;
+      const bx = x - r * 0.74 - w / 2;
+      const by = y - r * 0.74 - bh / 2;
+      rr(c, bx, by, w, bh, size * 0.35);
+      c.fillStyle = "#0b1016";
+      c.fill();
+      c.lineWidth = 1;
+      c.strokeStyle = C.shell;
+      c.stroke();
+      txt(c, text, bx + w / 2, by + bh / 2 + 0.5, C.shell, size, "center", MONO, 800);
+      this.hits.push({ x: bx + w / 2, y: by + bh / 2, r: Math.max(9, w / 2 + 3), key: a.key, part: "shells" });
+    }
+
+    /** A project's card, in the panel's own gradient. */
+    discCard(c, card, picked) {
+      rr(c, card.x, card.y, card.w, card.h, 18);
+      const g = c.createLinearGradient(0, card.y, 0, card.y + card.h);
+      g.addColorStop(0, "#141c30");
+      g.addColorStop(1, "#0a0e19");
+      c.fillStyle = g;
+      c.fill();
+      c.strokeStyle = picked ? "rgba(255,255,255,0.4)" : "rgba(255,255,255,0.09)";
+      c.lineWidth = 1;
+      c.stroke();
+    }
+
+    /** The card's header: the project's name, and how many of its agents are in each state. */
+    cardHead(c, card, group) {
+      const y = card.y + 17;
+      const marks = S3.map((st) => [st, group.agents.filter((a) => a.st === st).length]).filter(([, n]) => n);
+      c.font = `700 9px ${MONO}`;
+      const widths = marks.map(([, n]) => c.measureText(String(n)).width + 12);
+      let x = card.x + card.w - 14 - sum(widths) - 6 * Math.max(0, marks.length - 1);
+      marks.forEach(([st, n], index) => {
+        this.dot(c, x + 3, y, 3, KCOL[st]);
+        txt(c, String(n), x + 9, y + 0.5, C.muted, 9, "left", MONO, 700);
+        x += widths[index] + 6;
+      });
+      const room = card.x + card.w - 14 - sum(widths) - 6 * marks.length - (card.x + 14);
+      const name = fit(c, group.project, room, `700 10px ${SANS}`);
+      txt(c, name, card.x + 14, y + 0.5, this.view.project === group.project ? C.fg : "#c3c7d2", 10, "left", SANS, 700);
+      this.hits.push({ x: card.x, y: card.y, w: card.w, h: card.h, r: 0, back: true, project: group.project });
+    }
+
+    atom(c, s, t) {
+      this.panel(c);
+      const cx = KX;
+      const cy = NY + 10;
+      for (const st of S3) {
+        const n = this.counts[st];
+        const h = KH[st];
+        c.save();
+        c.translate(cx, cy);
+        c.rotate(ORBIT_ROT[st]);
+        c.beginPath();
+        c.ellipse(0, 0, 112, 40, 0, 0, TAU);
+        c.restore();
+        c.shadowColor = hs(h);
+        c.shadowBlur = (n ? 6 : 0) * this.scale;
+        c.strokeStyle = hs(h, n ? 0.4 + 0.05 * n : 0.14);
+        c.lineWidth = 1.6;
+        c.stroke();
+        c.shadowBlur = 0;
+      }
+      this.landings(t, 0.45, (a) => {
+        if (s[`x${a.key}`] !== undefined) this.waves.push({ at: t, x: s[`x${a.key}`], y: s[`y${a.key}`], h: KH[a.slot] });
+      });
+      this.groups()
+        .flatMap((group) => group.agents)
+        .forEach((a, i) => {
+          const st = a.slot;
+          const h = this.tint(a, t);
+          const pk = `p${a.key}`;
+          if (s[pk] === undefined) s[pk] = i * 0.7;
+          s[pk] += ORBIT_SPD[st] * s.dt;
+          const [tx, ty] = orbitPoint(st, s[pk]);
+          this.spring(s, `x${a.key}`, tx, s.dt, 120, 14);
+          this.spring(s, `y${a.key}`, ty, s.dt, 120, 14);
+          const x = s[`x${a.key}`];
+          const y = s[`y${a.key}`];
+          const steady = t - a.slotSince > 0.7;
+          c.globalAlpha = this.dimmed(a) ? 0.25 : 1;
+          if (steady && st !== "needs") {
+            for (let j = 5; j >= 1; j -= 1) {
+              const [gx, gy] = orbitPoint(st, s[pk] - j * 0.07 * (st === "work" ? 1.4 : 0.7));
+              this.dot(c, gx, gy, (st === "work" ? 5 : 3.5) * (1 - j / 7), hs(h, 0.35 * (1 - j / 6)));
+            }
+          }
+          if (st === "needs") {
+            const q = (t * 1.1) % 1;
+            c.lineWidth = 1.4;
+            this.dot(c, x, y, 8 + q * 10, null, hs(h, 1 - q));
+          }
+          this.glowDot(c, x, y, st === "needs" ? 7.5 + pulse(t, 5) : st === "work" ? 6 : 4.5, h, st === "done" ? 5 : 12, st === "done" ? 0.8 : 1);
+          if (st !== "done") this.dot(c, x, y, 2.2, "rgba(255,255,255,0.9)");
+          if (this.view.focus === a.key) {
+            c.lineWidth = 1.6;
+            this.dot(c, x, y, 11, null, "rgba(255,255,255,0.85)");
+          }
+          c.globalAlpha = 1;
+          this.hits.push({ x, y, r: 13, key: a.key });
+        });
+      const g = c.createRadialGradient(cx, cy, 2, cx, cy, 40);
+      g.addColorStop(0, hs(KH.work, 0.35));
+      g.addColorStop(1, hs(KH.work, 0));
+      this.dot(c, cx, cy, 40, g);
+      this.dot(c, cx, cy, 25, "#0d1424");
+      c.lineWidth = 1.6;
+      this.dot(c, cx, cy, 25, null, "rgba(255,255,255,0.16)");
+      txt(c, String(this.counts.work), cx, cy - 2, "#f1f5f9", 22 + 4 * this.pop(t), "center", SANS, 700);
+      txt(c, "WORKING", cx, cy + 14, "#64748b", 5.5, "center", SANS, 700);
+      this.hits.push({ x: cx, y: cy, r: 25, lane: LANE.work });
+      this.bigNum(c, this.counts.needs, cx, cy - 112 - 16, "needs", 17);
+      this.bigNum(c, this.counts.work, cx + 112, cy - 70, "work", 17);
+      this.bigNum(c, this.counts.done, cx - 112, cy - 70, "done", 17);
+      this.caption(c, 380);
+    }
+
+    /** The headline pop a state change gives the middle number. */
+    pop(t) {
+      let pop = 0;
+      for (const agent of this.agents.values()) pop = Math.max(pop, 1 - this.prog(t, agent.slotSince, 0.5));
+      return pop;
+    }
+
+    /** Rings spreading from where something changed. */
+    drawWaves(c, t) {
+      this.waves = this.waves.filter((wave) => t - wave.at < 0.5);
+      if (this.waves.length) this.busy = true;
+      for (const wave of this.waves) {
+        const u = (t - wave.at) / 0.5;
+        c.lineWidth = 2.2 * (1 - u) + 0.4;
+        this.dot(c, wave.x, wave.y, 12 + u * 38, null, hs(wave.h, 0.85 * (1 - u), 10));
+      }
+    }
+
+    dot(c, x, y, r, fill, stroke) {
+      c.beginPath();
+      c.arc(x, y, Math.max(0, r), 0, TAU);
+      if (fill) {
+        c.fillStyle = fill;
+        c.fill();
+      }
+      if (stroke) {
+        c.strokeStyle = stroke;
+        c.stroke();
+      }
+    }
+
+    /** Text, optionally on a dark outline so it stays readable over rings and glow. */
+    text(c, value, x, y, color, size, font, weight, outline = false, align = "center") {
+      c.font = `${weight} ${size}px ${font}`;
+      c.textAlign = align;
+      c.textBaseline = "middle";
+      if (outline) {
+        c.lineJoin = "round";
+        c.lineWidth = 3;
+        c.strokeStyle = "#070a12";
+        c.strokeText(value, x, y);
+      }
+      c.fillStyle = color;
+      c.fillText(value, x, y);
+    }
+  }
+
+  root.TeraxDials = {
+    Dial,
+    KINDS,
+    HEIGHT,
+    stateOf,
+    initialsOf,
+    hmix,
+    discCards,
+    orbitPoint,
+  };
+})(globalThis);

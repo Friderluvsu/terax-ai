@@ -148,7 +148,7 @@ export function AiDiffPane({
             {STATUS_LABEL[status]}
           </Badge>
           {isNewFile ? (
-            <span className="shrink-0 rounded-full border border-border/60 bg-accent/40 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+            <span className="shrink-0 rounded-full border border-border/60 bg-accent/40 px-1.5 py-0.5 text-[10.5px] font-medium uppercase tracking-wide text-muted-foreground">
               New file
             </span>
           ) : null}

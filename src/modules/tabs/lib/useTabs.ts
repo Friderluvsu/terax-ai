@@ -11,7 +11,9 @@ import {
   nextLeafId,
   type PaneBounds,
   type PaneDirection,
+  type PaneEdge,
   type PaneNode,
+  moveLeaf,
   removeLeaf,
   type SplitDir,
   setLeafCwd as setLeafCwdInTree,
@@ -1576,6 +1578,33 @@ export function useTabs(initial?: Partial<TerminalTab>) {
     [setTabs],
   );
 
+  /** Move a pane beside another at `edge`, or swap the two when `edge` is null. */
+  const movePane = useCallback(
+    (
+      tabId: number,
+      leafId: number,
+      targetId: number,
+      edge: PaneEdge | null,
+    ) => {
+      setTabs((curr) =>
+        curr.map((t) => {
+          if (t.id !== tabId || t.kind !== "terminal") return t;
+          const paneTree = moveLeaf(
+            t.paneTree,
+            leafId,
+            targetId,
+            edge,
+            nextIdRef.current,
+          );
+          if (paneTree === t.paneTree) return t;
+          nextIdRef.current += 1;
+          return { ...t, paneTree, activeLeafId: leafId };
+        }),
+      );
+    },
+    [setTabs],
+  );
+
   /** Split the active leaf of `tabId` along `dir`. Returns the new leaf id. */
   const splitActivePane = useCallback(
     (tabId: number, dir: SplitDir): number | null => {
@@ -1752,6 +1781,7 @@ export function useTabs(initial?: Partial<TerminalTab>) {
     focusPane,
     focusNextPaneInTab,
     swapActivePaneInDirection,
+    movePane,
     splitActivePane,
     closeActivePane,
     closePaneByLeaf,

@@ -37,12 +37,12 @@ import {
 } from "@/components/ui/tooltip";
 import { IS_MAC } from "@/lib/platform";
 import { cn } from "@/lib/utils";
-import { type GitBranchEntry, native } from "@/modules/ai/lib/native";
+import { type GitBranchEntry, git } from "@/modules/git";
 import {
   copyToClipboard,
   revealInFinder,
 } from "@/modules/explorer/lib/contextActions";
-import { fileIconUrl } from "@/modules/explorer/lib/iconResolver";
+import { FileIcon } from "@/modules/explorer/FileIcon";
 import {
   COMPACT_CONTENT,
   COMPACT_ITEM,
@@ -199,7 +199,7 @@ function BranchDropdown({
     setLoading(true);
     setError(null);
     try {
-      const result = await native.gitListBranches(repoRoot);
+      const result = await git.listBranches(repoRoot);
       if (id !== requestRef.current) return;
       setBranches(result.branches);
     } catch (e) {
@@ -225,7 +225,7 @@ function BranchDropdown({
       checkoutInFlight.current = true;
       setCheckingOut(true);
       try {
-        await native.gitCheckoutBranch(repoRoot, branch);
+        await git.checkoutBranch(repoRoot, branch);
         setBranches([]);
         setOpen(false);
         onRefresh();
@@ -277,7 +277,7 @@ function BranchDropdown({
       <DropdownMenuContent align="start" className="w-56">
         {displayRepoRoot ? (
           <>
-            <DropdownMenuLabel className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-muted-foreground/85">
+            <DropdownMenuLabel className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
               Repository
             </DropdownMenuLabel>
             <div
@@ -313,7 +313,7 @@ function BranchDropdown({
           <>
             {localBranches.length > 0 && (
               <>
-                <DropdownMenuLabel className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-muted-foreground/85">
+                <DropdownMenuLabel className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
                   Local Branches
                 </DropdownMenuLabel>
                 <DropdownMenuGroup>
@@ -342,7 +342,7 @@ function BranchDropdown({
             {worktrees.length > 0 && (
               <>
                 {localBranches.length > 0 && <DropdownMenuSeparator />}
-                <DropdownMenuLabel className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-muted-foreground/85">
+                <DropdownMenuLabel className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
                   Worktrees
                 </DropdownMenuLabel>
                 <DropdownMenuGroup>
@@ -365,7 +365,7 @@ function BranchDropdown({
                       <div className="flex min-w-0 flex-col">
                         <span className="truncate">{b.name}</span>
                         {b.worktreePath && (
-                          <span className="truncate text-[10px] text-muted-foreground">
+                          <span className="truncate text-[10.5px] text-muted-foreground">
                             {b.worktreePath}
                           </span>
                         )}
@@ -680,7 +680,7 @@ export const SourceControlPanel = memo(function SourceControlPanel({
   return (
     <TooltipProvider delayDuration={800} skipDelayDuration={300}>
       <aside className="flex h-full min-w-0 flex-col [contain:layout_style]">
-        <header className="flex shrink-0 items-center justify-between gap-2 border-b border-border/50 px-3 pb-2.5 pt-3">
+        <header className="flex h-8 shrink-0 items-center justify-between gap-2 border-b border-border/60 px-2">
           <div className="flex min-w-0 items-center gap-1.5">
             <BranchDropdown
               repoRoot={
@@ -698,7 +698,7 @@ export const SourceControlPanel = memo(function SourceControlPanel({
               onRefresh={handleRefresh}
             />
             {scm.status && (scm.status.ahead > 0 || scm.status.behind > 0) ? (
-              <div className="flex shrink-0 items-center gap-0.5 text-[10px] font-semibold tabular-nums leading-none text-muted-foreground">
+              <div className="flex shrink-0 items-center gap-0.5 text-[10.5px] font-semibold tabular-nums leading-none text-muted-foreground">
                 {scm.status.ahead > 0 ? (
                   <span className="inline-flex items-center gap-0.5 rounded-md border border-border/60 px-1 py-0.5">
                     <HugeiconsIcon
@@ -722,7 +722,7 @@ export const SourceControlPanel = memo(function SourceControlPanel({
               </div>
             ) : null}
             {scm.status?.isDetached ? (
-              <span className="rounded bg-muted/55 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+              <span className="rounded bg-muted/55 px-1.5 py-0.5 text-[10.5px] font-medium uppercase tracking-wider text-muted-foreground">
                 detached
               </span>
             ) : null}
@@ -751,9 +751,9 @@ export const SourceControlPanel = memo(function SourceControlPanel({
                   : isDiverged
                     ? "Branch diverged — resolve in terminal"
                     : !hasUpstream
-                      ? "No upstream configured"
+                      ? "Pull: no upstream configured"
                       : (scm.status?.behind ?? 0) === 0
-                        ? "Already up to date"
+                        ? "Pull: already up to date"
                         : `Pull ${scm.status?.behind ?? 0} commits (fast-forward)`
               }
               disabled={!canPull}
@@ -794,7 +794,7 @@ export const SourceControlPanel = memo(function SourceControlPanel({
           <button
             type="button"
             onClick={() => onOpenGitGraph()}
-            className="group flex shrink-0 cursor-pointer items-center gap-2 border-b border-border/40 px-3 py-2 text-left text-muted-foreground transition-colors hover:bg-foreground/[0.04] hover:text-foreground"
+            className="group flex shrink-0 cursor-pointer items-center gap-2 border-b border-border/40 px-3.5 py-2 text-left text-muted-foreground transition-colors hover:bg-foreground/[0.04] hover:text-foreground"
           >
             <HugeiconsIcon
               icon={GitBranchIcon}
@@ -802,7 +802,7 @@ export const SourceControlPanel = memo(function SourceControlPanel({
               strokeWidth={1.85}
               className="shrink-0"
             />
-            <span className="flex-1 text-[12px] font-medium">Commit Graph</span>
+            <span className="flex-1 text-[12px] font-medium">Commit graph</span>
             <HugeiconsIcon
               icon={ArrowRight01Icon}
               size={12}
@@ -844,7 +844,7 @@ export const SourceControlPanel = memo(function SourceControlPanel({
                   scm.commitMessage.length > 0
                     ? "border-border/70"
                     : "border-border/45",
-                  "focus-within:border-primary/45 focus-within:shadow-md focus-within:shadow-primary/5",
+                  "focus-within:border-ring focus-within:shadow-md focus-within:shadow-primary/5",
                 )}
               >
                 <Textarea
@@ -854,10 +854,10 @@ export const SourceControlPanel = memo(function SourceControlPanel({
                   placeholder="Commit message"
                   rows={3}
                   className={cn(
-                    "min-h-[72px] border-border resize-none rounded-lg bg-transparent px-3 pb-7 pt-2.5 text-[12.5px] leading-snug shadow-none placeholder:text-muted-foreground/65 focus-visible:ring-0 focus:border-0",
+                    "min-h-[72px] border-border resize-none rounded-lg bg-transparent px-3 pb-7 pt-2.5 text-[12.5px] leading-snug shadow-none placeholder:text-muted-foreground focus-visible:ring-0 focus:border-0",
                   )}
                 />
-                <div className="pointer-events-none absolute inset-x-3 bottom-1.5 flex items-center justify-between p-1 gap-2 text-[10px] tabular-nums text-muted-foreground/55">
+                <div className="pointer-events-none absolute inset-x-3 bottom-1.5 flex items-center justify-between p-1 gap-2 text-[10.5px] tabular-nums text-muted-foreground">
                   {scm.commitMessage.length > 0 ? (
                     <span>Ch: {scm.commitMessage.length}</span>
                   ) : (
@@ -875,9 +875,9 @@ export const SourceControlPanel = memo(function SourceControlPanel({
                         disabled={!scm.canGenerateCommitMessage}
                         onClick={() => void scm.generateCommitMessage()}
                         className={cn(
-                          "inline-flex size-6 cursor-pointer items-center justify-center rounded-md text-muted-foreground/65 transition-colors",
+                          "inline-flex size-6 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors",
                           "hover:bg-foreground/[0.06] hover:text-foreground",
-                          "disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent disabled:hover:text-muted-foreground/65",
+                          "disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent disabled:hover:text-muted-foreground",
                         )}
                       >
                         {scm.actionBusy === "generate-message" ? (
@@ -920,7 +920,7 @@ export const SourceControlPanel = memo(function SourceControlPanel({
                     ? "Nothing staged"
                     : `${stagedCount} ${stagedCount === 1 ? "file" : "files"} staged`}
                 </span>
-                <span className="ml-auto shrink-0 truncate text-muted-foreground/65">
+                <span className="ml-auto shrink-0 truncate text-muted-foreground">
                   {pushStatusLabel}
                 </span>
               </div>
@@ -988,7 +988,7 @@ export const SourceControlPanel = memo(function SourceControlPanel({
                   focusedRowKey ? `scm-row-${focusedRowKey}` : undefined
                 }
                 onKeyDown={handlePanelKeyDown}
-                className="relative min-h-0 flex-1 outline-none focus-visible:ring-1 focus-visible:ring-primary/30"
+                className="relative min-h-0 flex-1 outline-none focus-visible:ring-1 focus-visible:ring-ring"
               >
                 <div
                   ref={scrollRef}
@@ -1170,10 +1170,10 @@ function ListHeader({
 }) {
   return (
     <div className="flex h-7 items-center gap-2 px-3">
-      <span className="text-[10.5px] font-semibold uppercase tracking-[0.16em] text-muted-foreground/85">
+      <span className="text-[11px] font-medium text-muted-foreground">
         Changes
       </span>
-      <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full border border-border/60 px-1 text-[9.5px] font-semibold tabular-nums text-muted-foreground">
+      <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full border border-border/60 px-1 text-[10.5px] font-semibold tabular-nums text-muted-foreground">
         {row.count}
       </span>
       <label className="ml-auto flex shrink-0 cursor-pointer select-none items-center gap-1.5 text-[10.5px] font-medium text-muted-foreground hover:text-foreground">
@@ -1207,7 +1207,6 @@ const EntryRow = memo(function EntryRow({
   const entry = row.entry;
   const isSelected = selectedPath === entry.path;
   const fileName = basename(entry.path);
-  const iconUrl = fileIconUrl(fileName);
   const pathLabel = entryPathLabel(entry);
   const showDiscard = entry.unstaged;
   const isStageBusy =
@@ -1259,11 +1258,7 @@ const EntryRow = memo(function EntryRow({
             }}
             className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left"
           >
-            {iconUrl ? (
-              <img src={iconUrl} alt="" className="size-4 shrink-0" />
-            ) : (
-              <span className="size-4 shrink-0" />
-            )}
+            <FileIcon name={fileName} className="size-4 shrink-0" />
             <div className="flex min-w-0 flex-1 items-baseline gap-1.5 leading-none">
               <span
                 className={cn(
@@ -1277,7 +1272,7 @@ const EntryRow = memo(function EntryRow({
                 {fileName}
               </span>
               {pathLabel ? (
-                <span className="min-w-0 flex-1 truncate text-[10.5px] leading-tight text-muted-foreground/75">
+                <span className="min-w-0 flex-1 truncate text-[10.5px] leading-tight text-muted-foreground">
                   {pathLabel}
                 </span>
               ) : null}
@@ -1469,11 +1464,11 @@ function CommitFeedback({
   return (
     <div
       className={cn(
-        "pointer-events-none absolute inset-x-3 top-[calc(100%-0.25rem)] z-20 flex min-w-0 items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] leading-snug shadow-lg shadow-black/15 backdrop-blur transition-all duration-200",
+        "pointer-events-none absolute inset-x-3 top-[calc(100%-0.25rem)] z-20 flex min-w-0 items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] leading-snug shadow-lg shadow-black/15 transition-all duration-200",
         isVisible ? "translate-y-0 opacity-100" : "-translate-y-1 opacity-0",
         isError
-          ? "border-destructive/30 bg-card/95 text-destructive"
-          : "border-border/70 bg-card/95 text-muted-foreground",
+          ? "border-destructive/30 bg-card text-destructive"
+          : "border-border/70 bg-card text-muted-foreground",
       )}
     >
       <span

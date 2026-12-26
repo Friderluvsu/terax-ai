@@ -107,6 +107,13 @@ export function Header({
     return () => ro.disconnect();
   }, []);
 
+  // By kind, not by searchTarget: that is null while a terminal is still loading.
+  const activeKind = tabs.find((t) => t.id === activeId)?.kind;
+  const searchable =
+    activeKind === "terminal" ||
+    activeKind === "editor" ||
+    activeKind === "git-history";
+
   const settingsButton = (
     <Button
       variant="ghost"
@@ -114,8 +121,9 @@ export function Header({
       className="size-7 shrink-0 rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
       onClick={onOpenSettings}
       title="Settings"
+      aria-label="Settings"
     >
-      <HugeiconsIcon icon={Settings01Icon} size={15} strokeWidth={1.75} />
+      <HugeiconsIcon icon={Settings01Icon} size={16} strokeWidth={1.75} />
     </Button>
   );
 
@@ -132,20 +140,22 @@ export function Header({
           onClick={onToggleSidebar}
           title="Toggle sidebar"
           variant="ghost"
-          size="icon-sm"
-          className="shrink-0 rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
+          size="icon"
+          aria-label="Toggle sidebar"
+          className="size-7 shrink-0 rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
         >
-          <HugeiconsIcon icon={SidebarLeftIcon} size={18} strokeWidth={1.75} />
+          <HugeiconsIcon icon={SidebarLeftIcon} size={16} strokeWidth={1.75} />
         </Button>
 
         <Button
-          size="icon-sm"
+          size="icon"
           variant="ghost"
           onClick={onOpenCommandPalette}
           title="Command palette"
-          className="shrink-0 gap-1.5 rounded-md px-1.5 text-muted-foreground hover:bg-accent hover:text-foreground"
+          aria-label="Command palette"
+          className="size-7 shrink-0 rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
         >
-          <HugeiconsIcon icon={CommandIcon} size={14} strokeWidth={1.75} />
+          <HugeiconsIcon icon={CommandIcon} size={16} strokeWidth={1.75} />
         </Button>
 
         {!IS_MAC && (
@@ -204,17 +214,19 @@ export function Header({
         <div data-tauri-drag-region className="h-full min-w-2 flex-1" />
       </div>
 
-      <SearchInline ref={searchRef} target={searchTarget} compact={compact} />
+      {searchable && (
+        <SearchInline ref={searchRef} target={searchTarget} compact={compact} />
+      )}
 
       {IS_MAC && (
-        <>
+        <div className="flex shrink-0 items-center gap-0.5">
           <MobileAccessButton />
           <NotificationBell
             onActivate={onActivateAgent}
             onActivateLocal={onActivateLocalAgent}
           />
           {settingsButton}
-        </>
+        </div>
       )}
 
       {!IS_MAC && settingsButton}

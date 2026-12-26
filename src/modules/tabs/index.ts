@@ -7,7 +7,6 @@ export {
 export { dynamicTitleOf, labelFor, tooltipFor } from "./lib/tabLabel";
 export {
   MAX_PANES_PER_TAB,
-  DEFAULT_SPACE_ID,
   useTabs,
   nextActiveInSpace,
   canReplaceLastTab,
@@ -15,7 +14,6 @@ export {
   planCloseOtherTabs,
   type CloseTabsPlan,
   type Tab,
-  type TerminalTab,
   type EditorTab,
   type DocView,
   type PreviewTab,
@@ -26,7 +24,6 @@ export {
   type GitCommitFileDiffTab,
   type SettingsPageTab,
   type AiDiffStatus,
-  type TabPatch,
 } from "./lib/useTabs";
 export {
   droppedScratchIds,

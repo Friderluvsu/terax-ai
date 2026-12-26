@@ -410,7 +410,7 @@ export function notifyDocumentSaved(path: string): void {
   }
 }
 
-export function stopPresetSessions(presetId: string): Promise<void> {
+function stopPresetSessions(presetId: string): Promise<void> {
   const existing = stopping.get(presetId);
   if (existing) return existing;
   const starts = [...creating.values()].filter((s) => s.presetId === presetId);

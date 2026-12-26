@@ -1,3 +1,15 @@
+import { agentIconKey } from "@/modules/agents/lib/agentIcon";
+import {
+  decisionSummary,
+  latestDecision,
+} from "@/modules/mobile/lib/decisions";
+import {
+  alertEvent,
+  forgetAgentSignal,
+  notifyPhone,
+  recordAgentSignal,
+} from "@/modules/mobile/lib/push";
+import { currentDecisions } from "@/modules/mobile/phoneDecisions";
 import { ORCHESTRA_SPACE_ID } from "@/modules/orchestra/lib/space";
 import type { Tab } from "@/modules/tabs";
 import { usePreferencesStore } from "@/modules/settings/preferences";
@@ -7,8 +19,8 @@ import {
   leafIdForPty,
   leafIds,
   onLongCommand,
+  subscribeAgentSignals,
 } from "@/modules/terminal";
-import { listen } from "@tauri-apps/api/event";
 import { useEffect, useRef } from "react";
 import { displayAgent } from "../lib/format";
 import { buildLongCommandMessage } from "../lib/longCommand";
@@ -63,6 +75,24 @@ function route(
     leafId: session.leafId,
     onActivate: () => ctx.onActivate(session.tabId, session.leafId),
   });
+
+  // Private tabs never leave the machine, so their agents never reach the phone.
+  const tab = ctx.tabs.find((t) => t.id === session.tabId);
+  if (tab?.kind === "terminal" && !tab.private) {
+    // A permission request says what it wants; other alerts name the tab.
+    const asking =
+      kind === "attention"
+        ? latestDecision(currentDecisions(), session.leafId)
+        : null;
+    notifyPhone({
+      kind,
+      title: heading,
+      body: asking ? decisionSummary(asking) : info?.title,
+      leaf: session.leafId,
+      agent: agentIconKey(session.agent) || "agent",
+      event: alertEvent(session.leafId, kind),
+    });
+  }
 }
 
 function handleSignal(sig: AgentSignal, ctx: Ctx): void {
@@ -82,6 +112,7 @@ function handleSignal(sig: AgentSignal, ctx: Ctx): void {
       return;
     case "attention": {
       store.setStatus(leafId, "waiting");
+      recordAgentSignal(leafId, "attention");
       const session = store.sessions[leafId];
       // A supervisor answers its board workers; only the Console reaches you.
       const answered = ctx.tabs.some(
@@ -96,6 +127,7 @@ function handleSignal(sig: AgentSignal, ctx: Ctx): void {
     }
     case "finished": {
       store.setStatus(leafId, "waiting");
+      recordAgentSignal(leafId, "finished");
       const session = store.sessions[leafId];
       // Orchestra workers report through `task wait` or their board tile.
       const worker = ctx.tabs.some(
@@ -110,6 +142,7 @@ function handleSignal(sig: AgentSignal, ctx: Ctx): void {
     }
     case "exited":
       store.finish(leafId);
+      forgetAgentSignal(leafId);
       useManagedAgentsStore.getState().remove(leafId);
       return;
   }
@@ -128,22 +161,29 @@ export function AgentNotificationsBridge({
   const ctxRef = useRef<Ctx>({ tabs, activeId, focused, onActivate });
   ctxRef.current = { tabs, activeId, focused, onActivate };
 
+  // A pane closed while its agent ran never reports an exit, so its entry
+  // would stay "working" or "waiting" for good. It goes with the pane.
   useEffect(() => {
-    let alive = true;
-    let unlisten: (() => void) | undefined;
-    listen<AgentSignal>("terax:agent-signal", (e) =>
-      handleSignal(e.payload, ctxRef.current),
-    )
-      .then((u) => {
-        if (alive) unlisten = u;
-        else u();
-      })
-      .catch(() => {});
-    return () => {
-      alive = false;
-      unlisten?.();
-    };
-  }, []);
+    const store = useAgentStore.getState();
+    const open = new Set(
+      tabs.flatMap((t) => (t.kind === "terminal" ? leafIds(t.paneTree) : [])),
+    );
+    for (const leaf of Object.keys(store.sessions).map(Number)) {
+      if (open.has(leaf)) continue;
+      store.finish(leaf);
+      forgetAgentSignal(leaf);
+      useManagedAgentsStore.getState().remove(leaf);
+    }
+  }, [tabs]);
+
+  // Shares the terminal module's single `terax:agent-signal` listener.
+  useEffect(
+    () =>
+      subscribeAgentSignals((signal) =>
+        handleSignal(signal as AgentSignal, ctxRef.current),
+      ),
+    [],
+  );
 
   useEffect(
     () =>

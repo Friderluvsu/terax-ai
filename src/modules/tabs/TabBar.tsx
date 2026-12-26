@@ -21,25 +21,23 @@ import {
   EXPOSED_LANGUAGES,
 } from "@/modules/editor/lib/languageDefinitions";
 import { resolveDisplayName } from "@/modules/editor/lib/languageResolver";
-import { fileIconUrl } from "@/modules/explorer/lib/iconResolver";
+import { FileIcon } from "@/modules/explorer/FileIcon";
+import { useAgentMarks } from "@/modules/agent-list/marksStore";
+import { useAgentRegistry } from "@/modules/agent-list/registryStore";
 import {
   leafIds,
   ptyIdForLeaf,
-  tabAgentStatus,
-  useAgentActivityStore,
   useTerminalTitleStore,
 } from "@/modules/terminal";
 import {
   ArrowRight01Icon,
   Cancel01Icon,
   CancelCircleIcon,
-  CheckmarkCircle01Icon,
   Clock01Icon,
   ComputerTerminal02Icon,
   GitCompareIcon,
   Globe02Icon,
   IncognitoIcon,
-  Message02Icon,
   PencilEdit02Icon,
   Settings01Icon,
   Tick02Icon,
@@ -53,11 +51,19 @@ import {
   useRef,
   useState,
 } from "react";
+import { useShallow } from "zustand/react/shallow";
+import { type TabAgentBadge, tabAgentStatus } from "./lib/tabAgentStatus";
 import { dynamicTitleOf, labelFor, tooltipFor } from "./lib/tabLabel";
 import { tabWheelPixels } from "./lib/tabWheel";
 import { untitledHasContent } from "./lib/untitledTabs";
-import { canReplaceLastTab, type EditorTab, type Tab } from "./lib/useTabs";
+import {
+  canReplaceLastTab,
+  type EditorTab,
+  type Tab,
+  type TerminalTab,
+} from "./lib/useTabs";
 import { NewTabMenu } from "./NewTabMenu";
+import { useTabStripMotion } from "./lib/useTabStripMotion";
 
 type Props = {
   tabs: Tab[];
@@ -175,6 +181,8 @@ export function TabBar({
     }
   }, [pill, pillReady]);
 
+  useTabStripMotion(listRef, tabs.map((t) => t.id).join());
+
   const gapAtX = (clientX: number) => {
     const els = Array.from(
       scrollRef.current?.querySelectorAll<HTMLElement>("[data-tab-id]") ?? [],
@@ -216,406 +224,422 @@ export function TabBar({
     const el = scrollRef.current;
     if (!el) return;
     const active = el.querySelector<HTMLElement>(`[data-tab-id="${activeId}"]`);
-    active?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    active?.scrollIntoView({
+      block: "nearest",
+      inline: "nearest",
+      behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
+        ? "auto"
+        : "smooth",
+    });
   }, [activeId]);
 
+  // The new-tab button sits outside the scrolling strip so a full strip
+  // cannot push it out of view.
   return (
     <div
-      ref={scrollRef}
       data-tauri-drag-region
-      className="min-w-0 shrink overflow-x-auto [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      className="flex min-w-0 shrink items-center gap-0.5"
     >
-      <div className="flex w-max items-center gap-0.5">
-        <Tabs
-          value={String(activeId)}
-          onValueChange={(v) => onSelect(Number(v))}
-        >
-          <TabsList
-            ref={listRef}
-            className="relative h-7 w-max gap-0.5 bg-transparent p-0"
+      <div
+        ref={scrollRef}
+        data-tauri-drag-region
+        className="min-w-0 shrink overflow-x-auto [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      >
+        <div className="flex w-max items-center gap-0.5">
+          <Tabs
+            value={String(activeId)}
+            onValueChange={(v) => onSelect(Number(v))}
           >
-            <span
-              aria-hidden
-              className="pointer-events-none absolute left-0 top-1/2 h-7 rounded-md bg-foreground/[0.07] shadow-sm ring-1 ring-inset ring-foreground/[0.05]"
-              style={
-                pill
-                  ? {
-                      width: pill.width,
-                      transform: `translate(${pill.left}px, -50%)`,
-                      transitionProperty: pillReady
-                        ? "transform, width"
-                        : "none",
-                      transitionDuration: "var(--dur-base)",
-                      transitionTimingFunction: "var(--ease-premium)",
+            <TabsList
+              ref={listRef}
+              className="relative h-7 w-max gap-0.5 bg-transparent p-0"
+            >
+              <span
+                aria-hidden
+                className="pointer-events-none absolute left-0 top-1/2 h-7 rounded-md bg-foreground/[0.07] shadow-sm ring-1 ring-inset ring-foreground/[0.05]"
+                style={
+                  pill
+                    ? {
+                        width: pill.width,
+                        transform: `translate(${pill.left}px, -50%)`,
+                        transitionProperty: pillReady
+                          ? "transform, width"
+                          : "none",
+                        transitionDuration: "var(--dur-base)",
+                        transitionTimingFunction: "var(--ease-premium)",
+                      }
+                    : { opacity: 0 }
+                }
+              />
+              {tabs.map((t, i) => {
+                const canClose = tabs.length > 1 || canReplaceLastTab(t);
+                const isPreview =
+                  (t.kind === "editor" || t.kind === "git-diff") && t.preview;
+                const isActive = t.id === activeId;
+                const isNew = !firstRender && !seen.has(t.id);
+                const dynamicTitle = dynamicTitleOf(t, titles);
+
+                const srcIndex = tabs.findIndex((x) => x.id === draggingId);
+                const showGap = (gap: number) =>
+                  draggingId !== null &&
+                  dropGap === gap &&
+                  gap !== srcIndex &&
+                  gap !== srcIndex + 1;
+
+                // While renaming, render a non-button cell so the <input> is not
+                // nested inside the trigger <button> (invalid HTML, and WebKit
+                // blocks focus/selection on inputs inside buttons).
+                if (editingId === t.id && t.kind === "terminal") {
+                  return (
+                    <Fragment key={t.id}>
+                      {showGap(i) && <DropIndicator />}
+                      <div
+                        data-tab-id={t.id}
+                        className={cn(
+                          "flex h-7 shrink-0 items-center gap-1.5 rounded-md bg-accent text-xs text-foreground",
+                          compact ? "px-1.5" : "px-2",
+                        )}
+                      >
+                        <TabIcon tab={t} />
+                        <TabRenameInput
+                          initial={labelFor(t, dynamicTitle)}
+                          onCommit={(value) => {
+                            onRename(t.id, value);
+                            setEditingId(null);
+                          }}
+                          onCancel={() => setEditingId(null)}
+                        />
+                      </div>
+                      {i === tabs.length - 1 && showGap(tabs.length) && (
+                        <DropIndicator />
+                      )}
+                    </Fragment>
+                  );
+                }
+
+                const trigger = (
+                  <TabsTrigger
+                    value={String(t.id)}
+                    data-tab-id={t.id}
+                    data-tab-active={isActive ? "true" : undefined}
+                    title={
+                      t.kind === "terminal"
+                        ? tooltipFor(t, dynamicTitle)
+                        : undefined
                     }
-                  : { opacity: 0 }
-              }
-            />
-            {tabs.map((t, i) => {
-              const canClose = tabs.length > 1 || canReplaceLastTab(t);
-              const isPreview =
-                (t.kind === "editor" || t.kind === "git-diff") && t.preview;
-              const isActive = t.id === activeId;
-              const isNew = !firstRender && !seen.has(t.id);
-              const dynamicTitle = dynamicTitleOf(t, titles);
+                    onPointerDown={(e) => {
+                      if (e.button !== 0) return;
+                      if ((e.target as HTMLElement).closest("[data-no-drag]"))
+                        return;
+                      drag.current = {
+                        pointerId: e.pointerId,
+                        startX: e.clientX,
+                        fromId: t.id,
+                        active: false,
+                      };
+                      e.currentTarget.setPointerCapture(e.pointerId);
+                    }}
+                    onPointerMove={(e) => {
+                      const st = drag.current;
+                      if (!st || st.pointerId !== e.pointerId) return;
+                      if (!st.active) {
+                        if (Math.abs(e.clientX - st.startX) < 4) return;
+                        st.active = true;
+                        setDraggingId(st.fromId);
+                        document.body.style.userSelect = "none";
+                      }
+                      e.preventDefault();
+                      setDropGap(gapAtX(e.clientX));
+                    }}
+                    onPointerUp={(e) => {
+                      const st = drag.current;
+                      if (st?.active && dropGap !== null) {
+                        onReorder(st.fromId, dropGap);
+                      } else if (st && !st.active) {
+                        onSelect(t.id);
+                      }
+                      endDrag(e.currentTarget);
+                    }}
+                    onPointerCancel={(e) => endDrag(e.currentTarget)}
+                    onDoubleClick={() => isPreview && onPin(t.id)}
+                    onAuxClick={(e) => {
+                      if (e.button === 1 && canClose) {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        onClose(t.id);
+                      }
+                    }}
+                    // Suppress Radix's switch-on-mousedown so a tab grabbed to
+                    // drag (or a plain click) only activates on release.
+                    onMouseDown={(e) => {
+                      if (e.button === 1) {
+                        e.preventDefault();
+                        return;
+                      }
+                      if (
+                        e.button === 0 &&
+                        !(e.target as HTMLElement).closest("[data-no-drag]")
+                      ) {
+                        e.preventDefault();
+                      }
+                    }}
+                    className={cn(
+                      "group relative z-[1] h-7 shrink-0 justify-between gap-1.5 rounded-md bg-transparent text-xs transition-colors data-active:bg-transparent dark:data-active:bg-transparent",
+                      isNew && "terax-tab-in",
+                      isActive
+                        ? "text-foreground dark:text-foreground"
+                        : "text-muted-foreground hover:text-foreground/80 dark:text-muted-foreground",
+                      draggingId === t.id && "opacity-50",
+                      compact ? "px-1.5!" : !canClose ? "px-2!" : "ps-2! pe-1!",
+                    )}
+                  >
+                    <span
+                      className={cn(
+                        "flex min-w-0 items-center gap-1.5",
+                        compact ? "max-w-48" : "max-w-80",
+                      )}
+                    >
+                      {t.kind === "editor" ? (
+                        <DropdownMenu
+                          onOpenChange={(open) => {
+                            if (!open) setShowAllLanguages(false);
+                          }}
+                        >
+                          <DropdownMenuTrigger asChild>
+                            {/* span, not button: a button nested in the TabsTrigger button is invalid DOM and breaks WebKit focus. */}
+                            <span
+                              role="button"
+                              tabIndex={-1}
+                              data-no-drag
+                              onPointerDown={(e) => e.stopPropagation()}
+                              onMouseDown={(e) => {
+                                e.preventDefault();
+                                e.stopPropagation();
+                              }}
+                              className="inline-flex shrink-0 cursor-pointer items-center justify-center rounded-sm p-1 -m-1 transition-colors hover:bg-accent hover:text-accent-foreground"
+                            >
+                              <TabIcon tab={t} />
+                            </span>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent
+                            align="start"
+                            side="bottom"
+                            sideOffset={6}
+                            alignOffset={-4}
+                            className="max-h-75 w-48 overflow-y-auto rounded-xl border border-border/40 bg-popover p-1 shadow-lg"
+                            onClick={(e) => e.stopPropagation()}
+                            onPointerDown={(e) => e.stopPropagation()}
+                            onPointerUp={(e) => e.stopPropagation()}
+                          >
+                            <DropdownMenuItem
+                              onSelect={() => {
+                                onOverrideLanguage?.(t.id, null);
+                              }}
+                              className="flex items-center gap-2 px-2.5 py-1.5 text-xs rounded-lg cursor-default focus:bg-accent focus:text-accent-foreground"
+                            >
+                              <FileIcon
+                                name={t.title}
+                                className="size-3.5 shrink-0 object-contain"
+                              />
+                              <div className="flex flex-1 flex-col">
+                                <span>Auto Detect</span>
+                                <span className="text-[10.5px] text-muted-foreground italic">
+                                  Mode: {resolveDisplayName(t.title)}
+                                </span>
+                              </div>
+                              {!(t as EditorTab).overrideLanguage && (
+                                <HugeiconsIcon
+                                  icon={Tick02Icon}
+                                  className="size-3.5 text-primary"
+                                />
+                              )}
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                              onSelect={(e) => {
+                                e.preventDefault();
+                                setShowAllLanguages((v) => !v);
+                              }}
+                              className="w-full px-2.5 py-1.5 text-left text-xs text-primary/60 hover:text-primary rounded-lg transition-colors hover:bg-accent"
+                            >
+                              {showAllLanguages
+                                ? "↑ Fewer languages"
+                                : "↓ All languages"}
+                            </DropdownMenuItem>
+                            <DropdownMenuSeparator className="my-1 border-t border-border/30" />
+                            {(showAllLanguages
+                              ? ALL_LANGUAGES
+                              : EXPOSED_LANGUAGES
+                            ).map((lang) => {
+                              const isSelected =
+                                (t as EditorTab).overrideLanguage === lang.ext;
+                              return (
+                                <DropdownMenuItem
+                                  key={lang.ext}
+                                  onSelect={() =>
+                                    onOverrideLanguage?.(t.id, lang.ext)
+                                  }
+                                  className="flex items-center gap-2 px-2.5 py-1.5 text-xs rounded-lg cursor-default focus:bg-accent focus:text-accent-foreground"
+                                >
+                                  <FileIcon
+                                    name={`dummy.${lang.ext}`}
+                                    className="size-3.5 shrink-0 object-contain"
+                                  />
+                                  <span className="flex-1">{lang.name}</span>
+                                  {isSelected && (
+                                    <HugeiconsIcon
+                                      icon={Tick02Icon}
+                                      className="size-3.5 text-primary"
+                                    />
+                                  )}
+                                </DropdownMenuItem>
+                              );
+                            })}
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      ) : (
+                        <TabIcon tab={t} />
+                      )}
+                      {/* Preview tabs use italic to signal the transient state,
+                        matching the visual convention from VSCode. */}
+                      <span className={cn("truncate", isPreview && "italic")}>
+                        {labelFor(t, dynamicTitle)}
+                      </span>
+                      {t.kind === "editor" &&
+                      (t.dirty || untitledHasContent(t)) ? (
+                        <span
+                          aria-label="Unsaved changes"
+                          className="size-1.5 shrink-0 rounded-full bg-foreground/70"
+                        />
+                      ) : null}
+                    </span>
+                    {canClose && (
+                      <span
+                        // Pointer shortcut only: keyboard users have the close
+                        // shortcut and the context menu, and a name here would
+                        // be read as part of the tab.
+                        aria-hidden="true"
+                        data-no-drag
+                        onPointerDown={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                        }}
+                        onMouseDown={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                        }}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onClose(t.id);
+                        }}
+                        className={cn(
+                          "-my-1 rounded p-1 transition-opacity hover:bg-foreground/10 hover:opacity-100",
+                          isActive
+                            ? "opacity-60"
+                            : "opacity-0 group-hover:opacity-60",
+                        )}
+                      >
+                        <HugeiconsIcon
+                          icon={Cancel01Icon}
+                          size={11}
+                          strokeWidth={2}
+                        />
+                      </span>
+                    )}
+                  </TabsTrigger>
+                );
 
-              const srcIndex = tabs.findIndex((x) => x.id === draggingId);
-              const showGap = (gap: number) =>
-                draggingId !== null &&
-                dropGap === gap &&
-                gap !== srcIndex &&
-                gap !== srcIndex + 1;
+                const hasTabsToRight = i < tabs.length - 1;
 
-              // While renaming, render a non-button cell so the <input> is not
-              // nested inside the trigger <button> (invalid HTML, and WebKit
-              // blocks focus/selection on inputs inside buttons).
-              if (editingId === t.id && t.kind === "terminal") {
+                const tabNode = (
+                  <ContextMenu>
+                    <ContextMenuTrigger asChild>{trigger}</ContextMenuTrigger>
+                    <ContextMenuContent
+                      className="min-w-32 p-1"
+                      onCloseAutoFocus={(e) => e.preventDefault()}
+                    >
+                      {t.kind === "terminal" && (
+                        <>
+                          <ContextMenuItem
+                            className="gap-2 rounded-xl px-2.5 py-1.5 text-[13px]"
+                            onSelect={() => setEditingId(t.id)}
+                          >
+                            <HugeiconsIcon
+                              icon={PencilEdit02Icon}
+                              size={13}
+                              strokeWidth={1.75}
+                            />
+                            <span className="flex-1">Rename</span>
+                          </ContextMenuItem>
+                          <ContextMenuSeparator />
+                        </>
+                      )}
+                      {canClose && (
+                        <ContextMenuItem
+                          className="gap-2 rounded-xl px-2.5 py-1.5 text-[13px]"
+                          onSelect={() => onClose(t.id)}
+                        >
+                          <HugeiconsIcon
+                            icon={Cancel01Icon}
+                            size={13}
+                            strokeWidth={1.75}
+                          />
+                          <span className="flex-1">Close</span>
+                        </ContextMenuItem>
+                      )}
+                      <ContextMenuItem
+                        className="gap-2 rounded-xl px-2.5 py-1.5 text-[13px]"
+                        disabled={!hasTabsToRight}
+                        onSelect={() => onCloseTabsToRight(t.id)}
+                      >
+                        <HugeiconsIcon
+                          icon={ArrowRight01Icon}
+                          size={13}
+                          strokeWidth={1.75}
+                        />
+                        <span className="flex-1">Close tabs to the right</span>
+                      </ContextMenuItem>
+                      <ContextMenuItem
+                        className="gap-2 rounded-xl px-2.5 py-1.5 text-[13px]"
+                        disabled={tabs.length <= 1}
+                        onSelect={() => onCloseOtherTabs(t.id)}
+                      >
+                        <HugeiconsIcon
+                          icon={CancelCircleIcon}
+                          size={13}
+                          strokeWidth={1.75}
+                        />
+                        <span className="flex-1">Close other tabs</span>
+                      </ContextMenuItem>
+                    </ContextMenuContent>
+                  </ContextMenu>
+                );
+
                 return (
                   <Fragment key={t.id}>
                     {showGap(i) && <DropIndicator />}
-                    <div
-                      data-tab-id={t.id}
-                      className={cn(
-                        "flex h-7 shrink-0 items-center gap-1.5 rounded-md bg-accent text-xs text-foreground",
-                        compact ? "px-1.5" : "px-2",
-                      )}
-                    >
-                      <TabIcon tab={t} />
-                      <TabRenameInput
-                        initial={labelFor(t, dynamicTitle)}
-                        onCommit={(value) => {
-                          onRename(t.id, value);
-                          setEditingId(null);
-                        }}
-                        onCancel={() => setEditingId(null)}
-                      />
-                    </div>
+                    {tabNode}
                     {i === tabs.length - 1 && showGap(tabs.length) && (
                       <DropIndicator />
                     )}
                   </Fragment>
                 );
-              }
-
-              const trigger = (
-                <TabsTrigger
-                  value={String(t.id)}
-                  data-tab-id={t.id}
-                  data-tab-active={isActive ? "true" : undefined}
-                  title={
-                    t.kind === "terminal"
-                      ? tooltipFor(t, dynamicTitle)
-                      : undefined
-                  }
-                  onPointerDown={(e) => {
-                    if (e.button !== 0) return;
-                    if ((e.target as HTMLElement).closest("[data-no-drag]"))
-                      return;
-                    drag.current = {
-                      pointerId: e.pointerId,
-                      startX: e.clientX,
-                      fromId: t.id,
-                      active: false,
-                    };
-                    e.currentTarget.setPointerCapture(e.pointerId);
-                  }}
-                  onPointerMove={(e) => {
-                    const st = drag.current;
-                    if (!st || st.pointerId !== e.pointerId) return;
-                    if (!st.active) {
-                      if (Math.abs(e.clientX - st.startX) < 4) return;
-                      st.active = true;
-                      setDraggingId(st.fromId);
-                      document.body.style.userSelect = "none";
-                    }
-                    e.preventDefault();
-                    setDropGap(gapAtX(e.clientX));
-                  }}
-                  onPointerUp={(e) => {
-                    const st = drag.current;
-                    if (st?.active && dropGap !== null) {
-                      onReorder(st.fromId, dropGap);
-                    } else if (st && !st.active) {
-                      onSelect(t.id);
-                    }
-                    endDrag(e.currentTarget);
-                  }}
-                  onPointerCancel={(e) => endDrag(e.currentTarget)}
-                  onDoubleClick={() => isPreview && onPin(t.id)}
-                  onAuxClick={(e) => {
-                    if (e.button === 1 && canClose) {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      onClose(t.id);
-                    }
-                  }}
-                  // Suppress Radix's switch-on-mousedown so a tab grabbed to
-                  // drag (or a plain click) only activates on release.
-                  onMouseDown={(e) => {
-                    if (e.button === 1) {
-                      e.preventDefault();
-                      return;
-                    }
-                    if (
-                      e.button === 0 &&
-                      !(e.target as HTMLElement).closest("[data-no-drag]")
-                    ) {
-                      e.preventDefault();
-                    }
-                  }}
-                  className={cn(
-                    "group relative z-[1] h-7 shrink-0 justify-between gap-1.5 rounded-md bg-transparent text-xs transition-colors data-active:bg-transparent dark:data-active:bg-transparent",
-                    isNew && "terax-tab-in",
-                    isActive
-                      ? "text-foreground dark:text-foreground"
-                      : "text-muted-foreground hover:text-foreground/80 dark:text-muted-foreground",
-                    draggingId === t.id && "opacity-50",
-                    compact ? "px-1.5!" : !canClose ? "px-2!" : "ps-2! pe-1!",
-                  )}
-                >
-                  <span
-                    className={cn(
-                      "flex min-w-0 items-center gap-1.5",
-                      compact ? "max-w-48" : "max-w-80",
-                    )}
-                  >
-                    {t.kind === "editor" ? (
-                      <DropdownMenu
-                        onOpenChange={(open) => {
-                          if (!open) setShowAllLanguages(false);
-                        }}
-                      >
-                        <DropdownMenuTrigger asChild>
-                          {/* span, not button: a button nested in the TabsTrigger button is invalid DOM and breaks WebKit focus. */}
-                          <span
-                            role="button"
-                            tabIndex={-1}
-                            data-no-drag
-                            onPointerDown={(e) => e.stopPropagation()}
-                            onMouseDown={(e) => {
-                              e.preventDefault();
-                              e.stopPropagation();
-                            }}
-                            className="inline-flex shrink-0 cursor-pointer items-center justify-center rounded-sm p-1 -m-1 transition-all hover:bg-accent hover:text-accent-foreground hover:ring-1 hover:ring-primary/30 hover:shadow-[0_0_4px_var(--color-popover-foreground)]"
-                          >
-                            <TabIcon tab={t} />
-                          </span>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent
-                          align="start"
-                          side="bottom"
-                          sideOffset={6}
-                          alignOffset={-4}
-                          className="max-h-75 w-48 overflow-y-auto rounded-xl border border-border/40 bg-popover/90 p-1 backdrop-blur-md shadow-lg"
-                          onClick={(e) => e.stopPropagation()}
-                          onPointerDown={(e) => e.stopPropagation()}
-                          onPointerUp={(e) => e.stopPropagation()}
-                        >
-                          <DropdownMenuItem
-                            onSelect={() => {
-                              onOverrideLanguage?.(t.id, null);
-                            }}
-                            className="flex items-center gap-2 px-2.5 py-1.5 text-xs rounded-lg cursor-default focus:bg-accent focus:text-accent-foreground"
-                          >
-                            <img
-                              src={fileIconUrl(t.title)}
-                              className="size-3.5 shrink-0 object-contain"
-                              alt=""
-                            />
-                            <div className="flex flex-1 flex-col">
-                              <span>Auto Detect</span>
-                              <span className="text-[10px] text-muted-foreground italic">
-                                Mode: {resolveDisplayName(t.title)}
-                              </span>
-                            </div>
-                            {!(t as EditorTab).overrideLanguage && (
-                              <HugeiconsIcon
-                                icon={Tick02Icon}
-                                className="size-3.5 text-primary"
-                              />
-                            )}
-                          </DropdownMenuItem>
-                          <DropdownMenuItem
-                            onSelect={(e) => {
-                              e.preventDefault();
-                              setShowAllLanguages((v) => !v);
-                            }}
-                            className="w-full px-2.5 py-1.5 text-left text-xs text-primary/60 hover:text-primary rounded-lg transition-colors hover:bg-accent"
-                          >
-                            {showAllLanguages
-                              ? "↑ Fewer languages"
-                              : "↓ All languages"}
-                          </DropdownMenuItem>
-                          <DropdownMenuSeparator className="my-1 border-t border-border/30" />
-                          {(showAllLanguages
-                            ? ALL_LANGUAGES
-                            : EXPOSED_LANGUAGES
-                          ).map((lang) => {
-                            const isSelected =
-                              (t as EditorTab).overrideLanguage === lang.ext;
-                            return (
-                              <DropdownMenuItem
-                                key={lang.ext}
-                                onSelect={() =>
-                                  onOverrideLanguage?.(t.id, lang.ext)
-                                }
-                                className="flex items-center gap-2 px-2.5 py-1.5 text-xs rounded-lg cursor-default focus:bg-accent focus:text-accent-foreground"
-                              >
-                                <img
-                                  src={fileIconUrl(`dummy.${lang.ext}`)}
-                                  className="size-3.5 shrink-0 object-contain"
-                                  alt=""
-                                />
-                                <span className="flex-1">{lang.name}</span>
-                                {isSelected && (
-                                  <HugeiconsIcon
-                                    icon={Tick02Icon}
-                                    className="size-3.5 text-primary"
-                                  />
-                                )}
-                              </DropdownMenuItem>
-                            );
-                          })}
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    ) : (
-                      <TabIcon tab={t} />
-                    )}
-                    {/* Preview tabs use italic to signal the transient state,
-                        matching the visual convention from VSCode. */}
-                    <span className={cn("truncate", isPreview && "italic")}>
-                      {labelFor(t, dynamicTitle)}
-                    </span>
-                    {t.kind === "editor" &&
-                    (t.dirty || untitledHasContent(t)) ? (
-                      <span
-                        aria-label="Unsaved changes"
-                        className="size-1.5 shrink-0 rounded-full bg-foreground/70"
-                      />
-                    ) : null}
-                  </span>
-                  {canClose && (
-                    <span
-                      role="button"
-                      aria-label="Close tab"
-                      data-no-drag
-                      onPointerDown={(e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                      }}
-                      onMouseDown={(e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                      }}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onClose(t.id);
-                      }}
-                      className="rounded p-0.5 opacity-0 transition-opacity hover:bg-accent hover:opacity-100 group-hover:opacity-60"
-                    >
-                      <HugeiconsIcon
-                        icon={Cancel01Icon}
-                        size={11}
-                        strokeWidth={2}
-                      />
-                    </span>
-                  )}
-                </TabsTrigger>
-              );
-
-              const hasTabsToRight = i < tabs.length - 1;
-
-              const tabNode = (
-                <ContextMenu>
-                  <ContextMenuTrigger asChild>{trigger}</ContextMenuTrigger>
-                  <ContextMenuContent
-                    className="min-w-32 p-1"
-                    onCloseAutoFocus={(e) => e.preventDefault()}
-                  >
-                    {t.kind === "terminal" && (
-                      <>
-                        <ContextMenuItem
-                          className="gap-2 rounded-xl px-2.5 py-1.5 text-[13px]"
-                          onSelect={() => setEditingId(t.id)}
-                        >
-                          <HugeiconsIcon
-                            icon={PencilEdit02Icon}
-                            size={13}
-                            strokeWidth={1.75}
-                          />
-                          <span className="flex-1">Rename</span>
-                        </ContextMenuItem>
-                        {tabs.length > 1 && (
-                          <>
-                            <ContextMenuSeparator />
-                            <ContextMenuItem
-                              className="gap-2 rounded-xl px-2.5 py-1.5 text-[13px]"
-                              onSelect={() => onClose(t.id)}
-                            >
-                              <HugeiconsIcon
-                                icon={Cancel01Icon}
-                                size={13}
-                                strokeWidth={1.75}
-                              />
-                              <span className="flex-1">Close</span>
-                            </ContextMenuItem>
-                          </>
-                        )}
-                      </>
-                    )}
-                    <ContextMenuItem
-                      className="gap-2 rounded-xl px-2.5 py-1.5 text-[13px]"
-                      disabled={!hasTabsToRight}
-                      onSelect={() => onCloseTabsToRight(t.id)}
-                    >
-                      <HugeiconsIcon
-                        icon={ArrowRight01Icon}
-                        size={13}
-                        strokeWidth={1.75}
-                      />
-                      <span className="flex-1">Close tabs to the right</span>
-                    </ContextMenuItem>
-                    <ContextMenuItem
-                      className="gap-2 rounded-xl px-2.5 py-1.5 text-[13px]"
-                      disabled={tabs.length <= 1}
-                      onSelect={() => onCloseOtherTabs(t.id)}
-                    >
-                      <HugeiconsIcon
-                        icon={CancelCircleIcon}
-                        size={13}
-                        strokeWidth={1.75}
-                      />
-                      <span className="flex-1">Close other tabs</span>
-                    </ContextMenuItem>
-                  </ContextMenuContent>
-                </ContextMenu>
-              );
-
-              return (
-                <Fragment key={t.id}>
-                  {showGap(i) && <DropIndicator />}
-                  {tabNode}
-                  {i === tabs.length - 1 && showGap(tabs.length) && (
-                    <DropIndicator />
-                  )}
-                </Fragment>
-              );
-            })}
-          </TabsList>
-        </Tabs>
-        <NewTabMenu
-          onNew={onNew}
-          onNewBlock={onNewBlock}
-          onNewPrivate={onNewPrivate}
-          onNewPreview={onNewPreview}
-          onNewEditor={onNewEditor}
-          onNewGitGraph={onNewGitGraph}
-          onNewSsh={onNewSsh}
-          onConnectSsh={onConnectSsh}
-          onLaunchAgents={onLaunchAgents}
-          onNewTaskBoard={onNewTaskBoard}
-        />
+              })}
+            </TabsList>
+          </Tabs>
+        </div>
       </div>
+      <NewTabMenu
+        onNew={onNew}
+        onNewBlock={onNewBlock}
+        onNewPrivate={onNewPrivate}
+        onNewPreview={onNewPreview}
+        onNewEditor={onNewEditor}
+        onNewGitGraph={onNewGitGraph}
+        onNewSsh={onNewSsh}
+        onConnectSsh={onConnectSsh}
+        onLaunchAgents={onLaunchAgents}
+        onNewTaskBoard={onNewTaskBoard}
+      />
     </div>
   );
 }
@@ -629,40 +653,106 @@ function DropIndicator() {
   );
 }
 
-function useTabAgentStatus(tab: Tab) {
-  const phases = useAgentActivityStore((s) => s.phases);
-  const agents = useAgentActivityStore((s) => s.agents);
-  if (tab.kind !== "terminal" || tab.private) {
-    return { state: null, agent: null } as const;
+/**
+ * Terminal tab icon: the agent's own mark, never swapped for its state, with a
+ * badge notched into its corner (Needs you amber, Done blue, Working a stepped
+ * spinner), read from the same agent model as the pane headers. Both selectors
+ * reduce to this tab's panes, so a change elsewhere does not re-render it.
+ */
+function TerminalTabIcon({ tab }: { tab: TerminalTab }) {
+  const leaves = leafIds(tab.paneTree);
+  const unread = useAgentMarks(
+    useShallow((s) => leaves.filter((leaf) => leaf in s.unread)),
+  );
+  const status = useAgentRegistry(
+    useShallow((s) =>
+      tabAgentStatus(
+        leaves.map((leaf) => {
+          const ptyId = ptyIdForLeaf(leaf);
+          const entry = ptyId === null ? undefined : s.registry[ptyId];
+          return entry && { ...entry, unread: unread.includes(leaf) };
+        }),
+      ),
+    ),
+  );
+  if (!status.agent) {
+    return (
+      <HugeiconsIcon
+        icon={ComputerTerminal02Icon}
+        size={14}
+        strokeWidth={2}
+        className="shrink-0"
+      />
+    );
   }
-  const ptyIds: number[] = [];
-  for (const leaf of leafIds(tab.paneTree)) {
-    const id = ptyIdForLeaf(leaf);
-    if (id !== null) ptyIds.push(id);
+  return (
+    <span className="relative flex size-3.5 shrink-0">
+      <span className="flex size-3.5" style={status.badge ? NOTCH : undefined}>
+        <AgentIcon agent={status.agent} size={14} />
+      </span>
+      {status.badge && <TabAgentBadgeMark badge={status.badge} />}
+    </span>
+  );
+}
+
+// Cuts the icon's corner around the badge so it reads on any tab background.
+const NOTCH_MASK =
+  "radial-gradient(circle at 12.5px 12.5px, transparent 4.75px, #000 5.25px)";
+const NOTCH = { maskImage: NOTCH_MASK, WebkitMaskImage: NOTCH_MASK };
+
+const BADGE_LABEL: Record<TabAgentBadge, string> = {
+  "needs-you": "Needs you",
+  working: "Working",
+  done: "Done",
+};
+
+function TabAgentBadgeMark({ badge }: { badge: TabAgentBadge }) {
+  const label = BADGE_LABEL[badge];
+  if (badge === "working") {
+    return (
+      <svg
+        role="img"
+        aria-label={label}
+        viewBox="0 0 8 8"
+        className="absolute -right-0.5 -bottom-0.5 size-[7px] animate-spin text-emerald-500"
+      >
+        <circle
+          cx="4"
+          cy="4"
+          r="3"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.6"
+          strokeLinecap="round"
+          strokeDasharray="13 19"
+        />
+      </svg>
+    );
   }
-  return tabAgentStatus(phases, agents, ptyIds);
+  return (
+    <span
+      role="img"
+      aria-label={label}
+      className={cn(
+        "absolute -right-0.5 -bottom-0.5 size-[7px] rounded-full",
+        badge === "needs-you" ? "bg-amber-500" : "bg-sky-500",
+      )}
+    />
+  );
 }
 
 export function TabIcon({ tab }: { tab: Tab }) {
-  const agentStatus = useTabAgentStatus(tab);
   if (tab.kind === "editor" || tab.kind === "markdown") {
-    const url =
-      tab.kind === "editor" && tab.overrideLanguage
-        ? fileIconUrl(`dummy.${tab.overrideLanguage}`)
-        : fileIconUrl(tab.title);
-    return url ? (
-      <img
-        src={url}
-        alt=""
+    return (
+      <FileIcon
+        name={
+          tab.kind === "editor" && tab.overrideLanguage
+            ? `dummy.${tab.overrideLanguage}`
+            : tab.title
+        }
         className="size-3.5 shrink-0 object-contain"
-        onError={(e) => {
-          const img = e.currentTarget;
-          if (img.dataset.fallback) return;
-          img.dataset.fallback = "1";
-          img.src = fileIconUrl("dummy.txt");
-        }}
       />
-    ) : null;
+    );
   }
   if (tab.kind === "preview") {
     return (
@@ -724,42 +814,7 @@ export function TabIcon({ tab }: { tab: Tab }) {
       />
     );
   }
-  if (agentStatus.state === "attention") {
-    return (
-      <HugeiconsIcon
-        icon={Message02Icon}
-        size={14}
-        strokeWidth={2}
-        className="shrink-0"
-      />
-    );
-  }
-  if (agentStatus.state === "finished") {
-    return (
-      <HugeiconsIcon
-        icon={CheckmarkCircle01Icon}
-        size={14}
-        strokeWidth={2}
-        className="shrink-0"
-      />
-    );
-  }
-  if (
-    (agentStatus.state === "working" || agentStatus.state === "idle") &&
-    agentStatus.agent
-  ) {
-    return (
-      <AgentIcon agent={agentStatus.agent} size={14} className="shrink-0" />
-    );
-  }
-  return (
-    <HugeiconsIcon
-      icon={ComputerTerminal02Icon}
-      size={14}
-      strokeWidth={2}
-      className="shrink-0"
-    />
-  );
+  return <TerminalTabIcon tab={tab} />;
 }
 
 function TabRenameInput({

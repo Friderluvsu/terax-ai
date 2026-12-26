@@ -1,8 +1,9 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 
 use portable_pty::CommandBuilder;
 
-use crate::modules::control::ShellControlEnv;
+use crate::modules::control::{self, ShellControlEnv};
 use crate::modules::remote::shell_init::{self as remote_shell, RemotePty};
 use crate::modules::workspace::{self, WorkspaceEnv};
 
@@ -20,6 +21,29 @@ const ZSHRC_SCRIPT: &str = include_str!("scripts/zshrc.zsh");
 const FISH_INIT_SCRIPT: &str = include_str!("scripts/init.fish");
 pub(crate) const FISH_REINSTALL_PROMPT: &str =
     "functions -q __terax_install_prompt; and __terax_install_prompt";
+
+static APP_IDENTIFIER: OnceLock<String> = OnceLock::new();
+
+pub fn set_app_identifier(identifier: &str) {
+    let _ = APP_IDENTIFIER.set(identifier.to_string());
+}
+
+// Builds with different identifiers (stock, dev, fork) ship different scripts;
+// a shared cache would let each launch rewrite the other's files.
+fn integration_root_for(home: &Path, identifier: &str) -> PathBuf {
+    home.join(".cache")
+        .join(control::control_dir_name(identifier))
+        .join("shell-integration")
+}
+
+fn integration_root_path() -> Result<PathBuf, String> {
+    let home = dirs::home_dir().ok_or_else(|| "could not resolve home dir".to_string())?;
+    let identifier = APP_IDENTIFIER
+        .get()
+        .map(String::as_str)
+        .unwrap_or(control::PRIMARY_IDENTIFIER);
+    Ok(integration_root_for(&home, identifier))
+}
 
 #[cfg(windows)]
 fn bashrc_script() -> &'static str {
@@ -76,6 +100,47 @@ pub fn build_command(
         ws @ (WorkspaceEnv::Local | WorkspaceEnv::Wsl { .. }) => {
             windows::build(cwd, ws, blocks, sanitize_shell_override(shell), control)
         }
+    }
+}
+
+/// Preserve the shell behind the WSL launcher for shell-specific input quoting.
+pub fn launched_shell(cmd: &mut CommandBuilder) -> String {
+    let program = cmd
+        .get_argv()
+        .first()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    if program.eq_ignore_ascii_case("wsl.exe") {
+        let shell = cmd
+            .get_env("TERAX_WSL_LOGIN_SHELL")
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        cmd.env_remove("TERAX_WSL_LOGIN_SHELL");
+        shell
+    } else {
+        program
+    }
+}
+
+#[cfg(test)]
+mod launched_shell_tests {
+    use super::*;
+
+    #[test]
+    fn wsl_preserves_the_resolved_shell_instead_of_the_launcher() {
+        for shell in [
+            "/usr/bin/pwsh",
+            "/bin/bash",
+            "/usr/bin/fish",
+            "/usr/bin/unknown",
+        ] {
+            let mut cmd = CommandBuilder::new("wsl.exe");
+            cmd.env("TERAX_WSL_LOGIN_SHELL", shell);
+            assert_eq!(launched_shell(&mut cmd), shell);
+            assert!(cmd.get_env("TERAX_WSL_LOGIN_SHELL").is_none());
+        }
+        let mut direct = CommandBuilder::new("powershell.exe");
+        assert_eq!(launched_shell(&mut direct), "powershell.exe");
     }
 }
 
@@ -357,19 +422,69 @@ mod unix {
         let (shell, shell_path) = Shell::resolve(shell_override);
         let mut cmd = CommandBuilder::new(&shell_path);
         super::apply_common(&mut cmd, cwd, blocks, control.as_ref());
-        apply_shell_init(&mut cmd, &shell, &shell_path);
+        let inherited = std::env::var("ZDOTDIR").ok();
+        apply_shell_init(&mut cmd, &shell, &shell_path, inherited.as_deref());
         Ok(cmd)
     }
 
-    fn apply_shell_init(cmd: &mut CommandBuilder, shell: &Shell, shell_path: &str) {
+    /// What the child zsh gets as `TERAX_USER_ZDOTDIR`.
+    #[derive(Debug, PartialEq, Eq)]
+    enum UserZdotdir {
+        /// The inherited `ZDOTDIR` is the user's own.
+        Set(String),
+        /// This app was started from a zsh that Terax integrated: `ZDOTDIR` is
+        /// the integration directory and the inherited variable still names
+        /// the user's.
+        Keep,
+        /// No `ZDOTDIR`: a left-over value must not outlive what it described.
+        Clear,
+    }
+
+    fn user_zdotdir_for(inherited_zdotdir: Option<&str>, integration: &Path) -> UserZdotdir {
+        match inherited_zdotdir.filter(|value| !value.is_empty()) {
+            Some(user)
+                if Path::new(user) == integration || is_terax_integration(Path::new(user)) =>
+            {
+                UserZdotdir::Keep
+            }
+            Some(user) => UserZdotdir::Set(user.to_string()),
+            None => UserZdotdir::Clear,
+        }
+    }
+
+    /// Another Terax build's integration directory (stock, dev and fork each
+    /// keep one, `~/.cache/terax*/shell-integration/zsh`). Taking it for the
+    /// user's would make its scripts source themselves until zsh gives up, and
+    /// the user's own files would never load.
+    fn is_terax_integration(path: &Path) -> bool {
+        path.ends_with("shell-integration/zsh")
+            && path
+                .parent()
+                .and_then(Path::parent)
+                .filter(|cache| cache.parent().is_some_and(|dir| dir.ends_with(".cache")))
+                .and_then(Path::file_name)
+                .and_then(|name| name.to_str())
+                .is_some_and(|name| name.starts_with("terax"))
+    }
+
+    fn apply_shell_init(
+        cmd: &mut CommandBuilder,
+        shell: &Shell,
+        shell_path: &str,
+        inherited_zdotdir: Option<&str>,
+    ) {
         match shell {
             Shell::Zsh => {
                 match prepare_zdotdir() {
                     Ok(zdotdir) => {
                         // Guard against Terax-in-Terax :)
-                        if let Ok(user_zd) = std::env::var("ZDOTDIR") {
-                            if Path::new(&user_zd) != zdotdir.as_path() {
-                                cmd.env("TERAX_USER_ZDOTDIR", user_zd);
+                        match user_zdotdir_for(inherited_zdotdir, &zdotdir) {
+                            UserZdotdir::Set(user) => {
+                                cmd.env("TERAX_USER_ZDOTDIR", user);
+                            }
+                            UserZdotdir::Keep => {}
+                            UserZdotdir::Clear => {
+                                cmd.env_remove("TERAX_USER_ZDOTDIR");
                             }
                         }
                         cmd.env("ZDOTDIR", &zdotdir);
@@ -419,8 +534,7 @@ mod unix {
     }
 
     fn integration_root() -> Result<PathBuf, String> {
-        let home = dirs::home_dir().ok_or_else(|| "could not resolve home dir".to_string())?;
-        let root = home.join(".cache").join("terax").join("shell-integration");
+        let root = super::integration_root_path()?;
         fs::create_dir_all(&root).map_err(|e| format!("create {}: {e}", root.display()))?;
         Ok(root)
     }
@@ -507,9 +621,78 @@ mod unix {
         }
 
         #[test]
+        fn the_users_zdotdir_survives_a_terax_started_from_an_integrated_zsh() {
+            let integration = Path::new("/cache/terax/shell-integration/zsh");
+            assert_eq!(
+                user_zdotdir_for(Some("/home/me/.config/zsh"), integration),
+                UserZdotdir::Set("/home/me/.config/zsh".into())
+            );
+            // Launched by a command in another Terax terminal: keep the
+            // TERAX_USER_ZDOTDIR it inherited.
+            assert_eq!(
+                user_zdotdir_for(Some("/cache/terax/shell-integration/zsh"), integration),
+                UserZdotdir::Keep
+            );
+            assert_eq!(user_zdotdir_for(None, integration), UserZdotdir::Clear);
+            assert_eq!(user_zdotdir_for(Some(""), integration), UserZdotdir::Clear);
+        }
+
+        #[test]
+        fn another_terax_builds_integration_dir_is_never_taken_for_the_users() {
+            // A dev or fork build started from a terminal of the installed app.
+            let integration =
+                Path::new("/Users/me/.cache/terax-dev.terax.fork/shell-integration/zsh");
+            for other in [
+                "/Users/me/.cache/terax/shell-integration/zsh",
+                "/Users/me/.cache/terax-app.crynta.terax.dev/shell-integration/zsh",
+            ] {
+                assert_eq!(
+                    user_zdotdir_for(Some(other), integration),
+                    UserZdotdir::Keep
+                );
+            }
+            // Folders that only look similar stay the user's.
+            for user in [
+                "/Users/me/.config/zsh",
+                "/Users/me/terax/shell-integration/zsh",
+                "/Users/me/.cache/other/shell-integration/zsh",
+            ] {
+                assert_eq!(
+                    user_zdotdir_for(Some(user), integration),
+                    UserZdotdir::Set(user.into())
+                );
+            }
+        }
+
+        #[test]
+        fn zsh_starts_from_the_integration_dir_and_forgets_a_stale_user_zdotdir() {
+            let mut cmd = CommandBuilder::new("/bin/zsh");
+            cmd.env("TERAX_USER_ZDOTDIR", "/left/over/from/a/parent/terminal");
+            apply_shell_init(&mut cmd, &Shell::Zsh, "/bin/zsh", None);
+            let zdotdir = cmd.get_env("ZDOTDIR").expect("ZDOTDIR is set");
+            assert!(Path::new(zdotdir).ends_with("shell-integration/zsh"));
+            assert!(cmd.get_argv().iter().any(|arg| arg == "-l"));
+            assert_eq!(cmd.get_env("TERAX_USER_ZDOTDIR"), None);
+            let mut own = CommandBuilder::new("/bin/zsh");
+            apply_shell_init(
+                &mut own,
+                &Shell::Zsh,
+                "/bin/zsh",
+                Some("/home/me/.config/zsh"),
+            );
+            assert_eq!(
+                own.get_env("TERAX_USER_ZDOTDIR"),
+                Some(std::ffi::OsStr::new("/home/me/.config/zsh"))
+            );
+            for file in [".zshenv", ".zprofile", ".zshrc", ".zlogin"] {
+                assert!(Path::new(zdotdir).join(file).is_file(), "{file}");
+            }
+        }
+
+        #[test]
         fn builds_unix_fish_launch_with_post_config_rewrap() {
             let mut cmd = CommandBuilder::new("/usr/bin/fish");
-            apply_shell_init(&mut cmd, &Shell::Fish, "/usr/bin/fish");
+            apply_shell_init(&mut cmd, &Shell::Fish, "/usr/bin/fish", None);
             let argv: Vec<_> = cmd
                 .get_argv()
                 .iter()
@@ -600,9 +783,16 @@ mod windows {
             .unwrap_or_default();
         let is_powershell = shell_name == "pwsh.exe" || shell_name == "powershell.exe";
         let is_bash = shell_name == "bash.exe";
+        let is_cmd = shell_name == "cmd.exe";
 
         let mut cmd = CommandBuilder::new(&shell_path);
         super::apply_common(&mut cmd, cwd, blocks, control.as_ref());
+
+        if is_cmd {
+            let host = std::env::var("COMPUTERNAME").unwrap_or_default();
+            let existing = std::env::var("PROMPT").ok();
+            cmd.env("PROMPT", super::cmd_prompt(&host, existing.as_deref()));
+        }
 
         if is_powershell {
             match prepare_ps_profile() {
@@ -697,6 +887,7 @@ mod windows {
             integration,
         );
         let mut cmd = CommandBuilder::new("wsl.exe");
+        cmd.env("TERAX_WSL_LOGIN_SHELL", &shell_path);
         for arg in &spec.args {
             cmd.arg(arg);
         }
@@ -835,8 +1026,7 @@ mod windows {
     }
 
     fn integration_root() -> Result<PathBuf, String> {
-        let home = dirs::home_dir().ok_or_else(|| "could not resolve home dir".to_string())?;
-        let root = home.join(".cache").join("terax").join("shell-integration");
+        let root = super::integration_root_path()?;
         fs::create_dir_all(&root).map_err(|e| format!("create {}: {e}", root.display()))?;
         Ok(root)
     }
@@ -1097,6 +1287,25 @@ mod windows {
     }
 }
 
+/// `PROMPT` for `cmd.exe`, which has no prompt hook but expands `$E` (escape)
+/// and `$P` (drive and path) each time it prints one. The OSC 7 it emits ahead
+/// of the user's own prompt is what keeps the explorer and breadcrumb on the
+/// shell's directory; the path arrives with backslashes and is not escaped, so
+/// the frontend reads it leniently.
+#[cfg(any(windows, test))]
+fn cmd_prompt(host: &str, existing: Option<&str>) -> String {
+    const REPORT_CWD: &str = "$E]7;file://";
+    let existing = existing.map(str::trim).filter(|p| !p.is_empty());
+    if existing.is_some_and(|p| p.contains(REPORT_CWD)) {
+        return existing.unwrap_or_default().to_string();
+    }
+    let host: String = host
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'))
+        .collect();
+    format!("{REPORT_CWD}{host}/$P$E\\{}", existing.unwrap_or("$P$G"))
+}
+
 #[cfg(windows)]
 pub fn windows_shell_path() -> PathBuf {
     if let Some(p) = which_in_path("pwsh.exe") {
@@ -1144,8 +1353,51 @@ mod tests {
     use portable_pty::CommandBuilder;
 
     use super::{
-        apply_common, sanitize_shell_override, strip_inherited_claude_env, ShellControlEnv,
+        apply_common, cmd_prompt, integration_root_for, sanitize_shell_override,
+        strip_inherited_claude_env, ShellControlEnv,
     };
+
+    #[test]
+    fn shell_integration_cache_is_isolated_per_identifier() {
+        let home = std::path::Path::new("home");
+        let cache = home.join(".cache");
+        assert_eq!(
+            integration_root_for(home, "app.crynta.terax"),
+            cache.join("terax").join("shell-integration")
+        );
+        assert_eq!(
+            integration_root_for(home, "dev.terax.fork"),
+            cache.join("terax-dev.terax.fork").join("shell-integration")
+        );
+        assert_ne!(
+            integration_root_for(home, "app.crynta.terax.dev"),
+            integration_root_for(home, "app.crynta.terax")
+        );
+    }
+
+    #[test]
+    fn cmd_prompt_reports_the_cwd_before_the_users_own_prompt() {
+        assert_eq!(
+            cmd_prompt("BOX-1", None),
+            "$E]7;file://BOX-1/$P$E\\$P$G".to_string()
+        );
+        assert_eq!(
+            cmd_prompt("BOX-1", Some("  [$P] $G ")),
+            "$E]7;file://BOX-1/$P$E\\[$P] $G".to_string()
+        );
+        assert_eq!(cmd_prompt("", Some("")), "$E]7;file:///$P$E\\$P$G");
+    }
+
+    #[test]
+    fn cmd_prompt_is_not_stacked_and_keeps_the_host_inert() {
+        let once = cmd_prompt("BOX", None);
+        assert_eq!(cmd_prompt("BOX", Some(&once)), once);
+        // The host is spliced into an escape sequence: nothing but a name survives.
+        assert_eq!(
+            cmd_prompt("a$E]52;c;x$E\\b", None),
+            "$E]7;file://aE52cxEb/$P$E\\$P$G"
+        );
+    }
 
     #[test]
     fn rejects_non_enumerated_override() {
