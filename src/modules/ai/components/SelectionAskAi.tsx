@@ -60,7 +60,7 @@ export function SelectionAskAi({
           Ask Terax
         </span>
         <KbdGroup>
-          <Kbd className="h-4 min-w-4 px-1 text-[10px]">{shortcut}</Kbd>
+          <Kbd className="h-4 min-w-4 px-1 text-[10.5px]">{shortcut}</Kbd>
         </KbdGroup>
       </button>
     </div>

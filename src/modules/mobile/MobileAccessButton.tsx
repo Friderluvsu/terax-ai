@@ -57,12 +57,12 @@ export function MobileAccessButton() {
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <Button
-          size="icon-sm"
+          size="icon"
           variant="ghost"
           title={label}
           aria-label={label}
           className={cn(
-            "relative shrink-0 rounded-md text-muted-foreground hover:bg-accent hover:text-foreground",
+            "relative size-7 shrink-0 rounded-md text-muted-foreground hover:bg-accent hover:text-foreground",
             status.running && "text-foreground",
           )}
         >

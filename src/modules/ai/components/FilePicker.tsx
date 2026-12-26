@@ -42,7 +42,7 @@ export function FilePickerContent({
       onMouseDown={(e) => e.preventDefault()}
       className="w-80 overflow-hidden rounded-lg border border-border/60 bg-popover p-0 shadow-xl"
     >
-      <div className="border-b border-border/60 px-2.5 py-1.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground/70">
+      <div className="border-b border-border/60 px-2.5 py-1.5 text-[10.5px] font-medium uppercase tracking-wide text-muted-foreground">
         Workspace files
       </div>
       {!hasWorkspace ? (
@@ -93,7 +93,7 @@ export function FilePickerContent({
             })}
           </div>
           {truncated && (
-            <div className="border-t border-border/60 px-2.5 py-1.5 text-[10px] text-muted-foreground">
+            <div className="border-t border-border/60 px-2.5 py-1.5 text-[10.5px] text-muted-foreground">
               Workspace is large - refine your query to narrow results.
             </div>
           )}

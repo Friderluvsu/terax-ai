@@ -52,6 +52,7 @@ import {
 } from "./lib/clipboardPaste";
 import { envCaps, useWorkspaceEnvStore } from "@/modules/workspace";
 import { COMPACT_CONTENT, COMPACT_ITEM } from "./lib/menuItemClass";
+import { wholePixelHeight } from "./lib/rowHeight";
 import { useExplorerDnd } from "./lib/useExplorerDnd";
 import { useExplorerFileDrop } from "./lib/useExplorerFileDrop";
 import { useFileTree } from "./lib/useFileTree";
@@ -458,13 +459,23 @@ export const FileExplorer = memo(
       if (anchorPath && !entryIndexByPath.has(anchorPath)) setAnchorPath(null);
     }, [entryIndexByPath, anchorPath, pastedSelection]);
 
+    const zoomLevel = usePreferencesStore((s) => s.zoomLevel);
+    const rowHeight = wholePixelHeight(
+      ROW_HEIGHT,
+      zoomLevel,
+      window.devicePixelRatio,
+    );
     const virtualizer = useVirtualizer({
       count: rows.length,
       getScrollElement: () => scrollRef.current,
-      estimateSize: () => ROW_HEIGHT,
+      estimateSize: () => rowHeight,
       overscan: OVERSCAN,
       getItemKey: (index) => rows[index]?.key ?? index,
     });
+    // biome-ignore lint/correctness/useExhaustiveDependencies: cached sizes are of the old height
+    useLayoutEffect(() => {
+      virtualizer.measure();
+    }, [rowHeight, virtualizer]);
 
     const scrollEntryIntoView = useCallback(
       (path: string) => {
@@ -683,7 +694,7 @@ export const FileExplorer = memo(
     return (
       <div
         ref={containerRef}
-        className="flex h-full flex-col outline-none"
+        className="flex h-full flex-col outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
         tabIndex={0}
         onKeyDown={handleKeyDown}
       >

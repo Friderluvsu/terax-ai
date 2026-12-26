@@ -63,6 +63,7 @@ import {
   type TerminalTab,
 } from "./lib/useTabs";
 import { NewTabMenu } from "./NewTabMenu";
+import { useTabStripMotion } from "./lib/useTabStripMotion";
 
 type Props = {
   tabs: Tab[];
@@ -180,6 +181,8 @@ export function TabBar({
     }
   }, [pill, pillReady]);
 
+  useTabStripMotion(listRef, tabs.map((t) => t.id).join());
+
   const gapAtX = (clientX: number) => {
     const els = Array.from(
       scrollRef.current?.querySelectorAll<HTMLElement>("[data-tab-id]") ?? [],
@@ -221,7 +224,13 @@ export function TabBar({
     const el = scrollRef.current;
     if (!el) return;
     const active = el.querySelector<HTMLElement>(`[data-tab-id="${activeId}"]`);
-    active?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    active?.scrollIntoView({
+      block: "nearest",
+      inline: "nearest",
+      behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
+        ? "auto"
+        : "smooth",
+    });
   }, [activeId]);
 
   // The new-tab button sits outside the scrolling strip so a full strip
@@ -407,7 +416,7 @@ export function TabBar({
                                 e.preventDefault();
                                 e.stopPropagation();
                               }}
-                              className="inline-flex shrink-0 cursor-pointer items-center justify-center rounded-sm p-1 -m-1 transition-all hover:bg-accent hover:text-accent-foreground hover:ring-1 hover:ring-primary/30 hover:shadow-[0_0_4px_var(--color-popover-foreground)]"
+                              className="inline-flex shrink-0 cursor-pointer items-center justify-center rounded-sm p-1 -m-1 transition-colors hover:bg-accent hover:text-accent-foreground"
                             >
                               <TabIcon tab={t} />
                             </span>
@@ -434,7 +443,7 @@ export function TabBar({
                               />
                               <div className="flex flex-1 flex-col">
                                 <span>Auto Detect</span>
-                                <span className="text-[10px] text-muted-foreground italic">
+                                <span className="text-[10.5px] text-muted-foreground italic">
                                   Mode: {resolveDisplayName(t.title)}
                                 </span>
                               </div>
@@ -505,8 +514,10 @@ export function TabBar({
                     </span>
                     {canClose && (
                       <span
-                        role="button"
-                        aria-label="Close tab"
+                        // Pointer shortcut only: keyboard users have the close
+                        // shortcut and the context menu, and a name here would
+                        // be read as part of the tab.
+                        aria-hidden="true"
                         data-no-drag
                         onPointerDown={(e) => {
                           e.preventDefault();
@@ -520,7 +531,12 @@ export function TabBar({
                           e.stopPropagation();
                           onClose(t.id);
                         }}
-                        className="rounded p-0.5 opacity-0 transition-opacity hover:bg-accent hover:opacity-100 group-hover:opacity-60"
+                        className={cn(
+                          "-my-1 rounded p-1 transition-opacity hover:bg-foreground/10 hover:opacity-100",
+                          isActive
+                            ? "opacity-60"
+                            : "opacity-0 group-hover:opacity-60",
+                        )}
                       >
                         <HugeiconsIcon
                           icon={Cancel01Icon}
@@ -554,23 +570,21 @@ export function TabBar({
                             />
                             <span className="flex-1">Rename</span>
                           </ContextMenuItem>
-                          {canClose && (
-                            <>
-                              <ContextMenuSeparator />
-                              <ContextMenuItem
-                                className="gap-2 rounded-xl px-2.5 py-1.5 text-[13px]"
-                                onSelect={() => onClose(t.id)}
-                              >
-                                <HugeiconsIcon
-                                  icon={Cancel01Icon}
-                                  size={13}
-                                  strokeWidth={1.75}
-                                />
-                                <span className="flex-1">Close</span>
-                              </ContextMenuItem>
-                            </>
-                          )}
+                          <ContextMenuSeparator />
                         </>
+                      )}
+                      {canClose && (
+                        <ContextMenuItem
+                          className="gap-2 rounded-xl px-2.5 py-1.5 text-[13px]"
+                          onSelect={() => onClose(t.id)}
+                        >
+                          <HugeiconsIcon
+                            icon={Cancel01Icon}
+                            size={13}
+                            strokeWidth={1.75}
+                          />
+                          <span className="flex-1">Close</span>
+                        </ContextMenuItem>
                       )}
                       <ContextMenuItem
                         className="gap-2 rounded-xl px-2.5 py-1.5 text-[13px]"

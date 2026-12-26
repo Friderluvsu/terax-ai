@@ -6,6 +6,7 @@ import { labelFor } from "@/modules/tabs/lib/tabLabel";
 import type { TerminalSearchController } from "@/modules/terminal/search/TerminalSearchController";
 import { lazy, Suspense, useEffect, useMemo, useRef } from "react";
 import { selectLiveTerminals } from "./lib/liveTerminals";
+import { paneMarginPx, paneMarginStyle } from "./lib/paneGap";
 import {
   findLeafCwd,
   leafIds,
@@ -23,6 +24,7 @@ import { whenSessionReady, writeToSession } from "./lib/terminalSessionApi";
 import { PaneTreeView } from "./PaneTreeView";
 import { PeekView } from "./PeekView";
 import type { TerminalPaneHandle } from "./TerminalPane";
+import { usePaneMotion } from "./usePaneMotion";
 
 const BoardView = lazy(() => import("@/modules/orchestra/board/BoardView"));
 
@@ -137,8 +139,22 @@ export function TerminalStack({
     pruneZoom(panesByTab);
   }, [terminals, pruneZoom]);
 
+  const stackRef = useRef<HTMLDivElement>(null);
+  const activeTerminal = terminals.find((t) => t.id === activeId);
+  const activeLeaves = activeTerminal ? leafIds(activeTerminal.paneTree) : [];
+  const zoomedPane = activeTerminal
+    ? zoomedLeaf(zoom[activeId], activeLeaves, activeTerminal.activeLeafId)
+    : null;
+  usePaneMotion(
+    stackRef,
+    activeId,
+    `${activeLeaves.join()}|${zoomedPane}`,
+    zoomedPane !== null,
+  );
+
   return (
     <div
+      ref={stackRef}
       data-terminal-stack=""
       className={cn(
         "relative h-full w-full",
@@ -165,10 +181,17 @@ export function TerminalStack({
           <div
             key={t.id}
             data-terminal-tab={t.id}
-            className="absolute inset-0"
+            className={cn("absolute", tabVisible && "terax-unveil")}
             style={{
               visibility: tabVisible ? "visible" : "hidden",
               pointerEvents: tabVisible ? "auto" : "none",
+              // Painted as a shadow outside the panes: above the shared terminal
+              // canvas, and not rounded to whole pixels as a border would be, so
+              // it matches the gaps. Each tab keeps its own, so switching tabs
+              // never resizes a hidden terminal.
+              ...paneMarginStyle(
+                framed && !t.board ? paneMarginPx(paneGap, leaves.length) : 0,
+              ),
             }}
             aria-hidden={!tabVisible}
           >
@@ -249,6 +272,7 @@ export function TerminalStack({
           from={peekFrom(peekTab, spaces)}
           env={envForSpace(peekTab.spaceId, spaces)}
           blocks={peekTab.blocks ?? false}
+          margin={paneMarginPx(paneGap, 2)}
           getBundle={getBundle}
           onGoTo={() =>
             paneActions

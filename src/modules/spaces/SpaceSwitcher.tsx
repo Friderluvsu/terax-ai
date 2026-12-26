@@ -246,7 +246,7 @@ export function SpaceSwitcher({
         <button
           type="button"
           title={shortcut ? `Spaces · ${shortcut}` : "Spaces"}
-          className="flex h-7 shrink-0 items-center gap-2 rounded-md px-2 text-muted-foreground/90 outline-none transition-colors hover:bg-accent hover:text-foreground data-[state=open]:bg-accent data-[state=open]:text-foreground"
+          className="flex h-7 shrink-0 items-center gap-2 rounded-md px-2 text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring transition-colors hover:bg-accent hover:text-foreground data-[state=open]:bg-accent data-[state=open]:text-foreground"
         >
           <span className="max-w-36 truncate text-xs font-medium">
             {current.name}
@@ -263,7 +263,7 @@ export function SpaceSwitcher({
         <div className="flex items-center justify-between px-1.5 pb-1.5 pt-0.5">
           <span className="text-xs font-semibold text-foreground">Spaces</span>
           {shortcut && (
-            <Kbd className="h-5 bg-muted/70 text-[10px]">{shortcut}</Kbd>
+            <Kbd className="h-5 bg-muted/70 text-[10.5px]">{shortcut}</Kbd>
           )}
         </div>
         <div className="-mx-0.5 max-h-[60vh] overflow-y-auto px-0.5">
@@ -428,7 +428,7 @@ function SpaceRow({
           }
         }}
         className={cn(
-          "group relative flex cursor-pointer select-none items-center gap-1.5 rounded-md px-1.5 py-1.5 outline-none transition-colors focus-visible:ring-2 focus-visible:ring-primary/40",
+          "group relative flex cursor-pointer select-none items-center gap-1.5 rounded-md px-1.5 py-1.5 outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
           moveTarget
             ? "bg-primary/10 ring-1 ring-inset ring-primary/40"
             : isActive
@@ -444,7 +444,7 @@ function SpaceRow({
             e.stopPropagation();
             onToggle();
           }}
-          className="flex size-4 shrink-0 items-center justify-center rounded text-muted-foreground/60 hover:text-foreground"
+          className="flex size-4 shrink-0 items-center justify-center rounded text-muted-foreground hover:text-foreground"
         >
           <HugeiconsIcon
             icon={expanded ? ArrowDown01Icon : ArrowRight01Icon}
@@ -467,7 +467,7 @@ function SpaceRow({
         )}
         {!editing && (
           <>
-            <span className="shrink-0 px-1 text-[10px] tabular-nums text-muted-foreground/50 group-hover:hidden">
+            <span className="shrink-0 px-1 text-[10.5px] tabular-nums text-muted-foreground group-hover:hidden">
               {tabs.length}
             </span>
             <div
@@ -513,7 +513,7 @@ function SpaceRow({
             />
           ))}
           {tabs.length === 0 && (
-            <span className="px-2 py-1 text-[10.5px] text-muted-foreground/50">
+            <span className="px-2 py-1 text-[10.5px] text-muted-foreground">
               {draggingTabFromOther ? "Drop to move here" : "No tabs"}
             </span>
           )}
@@ -574,7 +574,7 @@ function TabRow({
           }
         }}
         className={cn(
-          "group/tab relative flex cursor-pointer select-none items-center gap-2 rounded-md px-2 py-1 outline-none transition-colors hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-primary/40",
+          "group/tab relative flex cursor-pointer select-none items-center gap-2 rounded-md px-2 py-1 outline-none transition-colors hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring",
           isDragging && "opacity-50",
         )}
       >
@@ -584,7 +584,7 @@ function TabRow({
             {labelFor(tab, dynamicTitle)}
           </span>
           {subtitle && (
-            <span className="truncate text-[9.5px] leading-tight text-muted-foreground/55">
+            <span className="truncate text-[10.5px] leading-tight text-muted-foreground">
               {subtitle}
             </span>
           )}
@@ -664,7 +664,7 @@ function RowAction({
         onClick();
       }}
       className={cn(
-        "flex size-5 items-center justify-center rounded text-muted-foreground/70 transition-colors",
+        "flex size-5 items-center justify-center rounded text-muted-foreground transition-colors",
         destructive
           ? "hover:bg-destructive/10 hover:text-destructive"
           : "hover:bg-accent hover:text-foreground",

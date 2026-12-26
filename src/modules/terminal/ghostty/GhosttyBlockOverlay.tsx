@@ -13,7 +13,10 @@ export default function GhosttyBlockOverlay({ leafId }: { leafId: number }) {
   const mode = useSyncExternalStore(state.subscribeMode, state.getMode);
   const getVisible = useCallback(
     () =>
-      state.controller?.visibleBlocks(ghosttyBlockCellHeight(leafId)) ?? {
+      state.controller?.visibleBlocks(
+        ghosttyBlockCellHeight(leafId),
+        state.scrollLag(),
+      ) ?? {
         blocks: [],
         sticky: null,
         generation: 0,

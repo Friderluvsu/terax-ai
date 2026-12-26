@@ -291,7 +291,7 @@ function Header({
       </div>
       <div className="flex shrink-0 items-center gap-1">
         {isBusy ? (
-          <span className="flex min-w-0 items-center gap-1 text-[10px] text-muted-foreground">
+          <span className="flex min-w-0 items-center gap-1 text-[10.5px] text-muted-foreground">
             <Spinner className="size-2.5" />
             <span className="max-w-32 truncate">{step ?? "Thinking…"}</span>
           </span>
@@ -424,7 +424,7 @@ function ContextIndicator({ messages }: { messages: UIMessage[] }) {
           </div>
         </ContextContentBody>
         <ContextContentFooter>
-          <span className="text-[10px] italic text-muted-foreground">
+          <span className="text-[10.5px] italic text-muted-foreground">
             {lastInput > 0
               ? "Last request reflects current context size; session totals are cumulative."
               : "Token count is approximate (chars / 4)."}

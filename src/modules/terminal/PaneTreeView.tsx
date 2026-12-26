@@ -142,23 +142,43 @@ export function PaneTreeView(props: Props) {
     }
 
     const gap = props.gap ?? "8";
+    const lone = paneCount === 1;
+    // Without a margin the card meets the workspace pane, so its outer corners
+    // follow that pane's rounding inside its 1 px border.
+    const flush = lone || gap === "off";
     // A zoomed pane covers the whole area, so it rounds like a lone one.
     const radii = paneCardRadii(
-      gap,
+      flush ? "off" : gap,
       isZoomed ? ALL_EDGES : (props.edges ?? ALL_EDGES),
     );
     return (
       // The cell clips the card's outline shadow, which paints the gap colour
       // into the corners its rounding leaves (DOM above the terminal canvas
       // cannot paint a background behind the card's transparent body).
-      <div className={cn(outer, "@container/cell flex overflow-hidden")}>
+      <div
+        data-lone={lone || undefined}
+        data-zoomed={isZoomed || undefined}
+        className={cn(
+          outer,
+          "group/cell @container/cell flex overflow-hidden",
+          !hidden && "terax-unveil",
+        )}
+      >
         <div
           data-pane-card={node.id}
           data-pane-tab={frame.tabId}
           onMouseDownCapture={focusLeaf}
           // Focus from Tab or programmatic focus keeps activeLeafId in sync too.
           onFocusCapture={focusLeaf}
-          style={{ borderRadius: radii.map((r) => `${r}px`).join(" ") }}
+          style={{
+            borderRadius: radii
+              .map((r) =>
+                r > 0 && flush
+                  ? "max(0px, calc(var(--pane-radius) - 1px))"
+                  : `${r}px`,
+              )
+              .join(" "),
+          }}
           className={cn(
             "relative flex h-full min-w-0 flex-1 flex-col border shadow-[0_0_0_6px_var(--pane-canvas)] transition-colors duration-[var(--dur-fast)]",
             // The focus colour only tells panes apart, so one shown alone
@@ -166,7 +186,7 @@ export function PaneTreeView(props: Props) {
             // gaps the panes form one sheet and only the focused one is outlined.
             focused && paneCount > 1 && zoomed === null
               ? "border-[var(--pane-focus)]"
-              : gap === "off"
+              : flush
                 ? "border-transparent"
                 : "border-border",
           )}

@@ -279,7 +279,7 @@ export function createCommandItems(
     },
     {
       id: "git.graph",
-      title: "Open git graph",
+      title: "Open commit graph",
       group: "Git",
       keywords: ["git", "graph", "history", "log", "commits"],
       icon: SourceCodeIcon,

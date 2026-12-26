@@ -17,6 +17,9 @@ export class GhosttyBlockSession {
   keyDown: ((event: KeyboardEvent) => boolean) | null = null;
   /** Current cell height in CSS px, supplied by the surface owner. */
   cellHeight: () => number = () => 0;
+  /** How far a smooth scroll in progress is from its end, in rows. */
+  scrollLag: () => number = () => 0;
+  private presentedLag = 0;
   /**
    * Runs once per block-mode change (never per output chunk). The terminal
    * session uses it to switch the input element between shell and prompt mode.
@@ -97,6 +100,11 @@ export class GhosttyBlockSession {
    * cells cost no block recomputation and no React commit.
    */
   present(): void {
+    const lag = this.scrollLag();
+    if (lag !== this.presentedLag) {
+      this.presentedLag = lag;
+      this.dirty = true;
+    }
     if (!this.dirty || !this.visible || !this.presented) return;
     this.dirty = false;
     for (const listener of this.contentListeners) listener();
@@ -172,7 +180,7 @@ export class GhosttyBlockSession {
     return {
       mode,
       revision: controller.revision,
-      origin: model.viewportOriginLine(),
+      origin: model.viewportOriginLine() + this.scrollLag(),
       history: model.scrollPosition().history,
       rows: model.rows,
       cols: model.cols,

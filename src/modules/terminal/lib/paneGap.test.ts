@@ -6,6 +6,7 @@ import {
   PANE_CARD_RADIUS,
   paneCardRadii,
   paneGapPx,
+  paneMarginPx,
 } from "@/modules/terminal/lib/paneGap";
 
 const R = PANE_CARD_RADIUS;
@@ -25,6 +26,19 @@ describe("pane gap", () => {
     expect(paneGapPx("4")).toBe(4);
     expect(paneGapPx("8")).toBe(8);
     expect(paneGapPx("12")).toBe(12);
+  });
+
+  it("gives split panes the same margin outside as between them", () => {
+    for (const gap of ["4", "8", "12"] as const) {
+      expect(paneMarginPx(gap, 2)).toBe(paneGapPx(gap));
+    }
+    expect(paneMarginPx("off", 2)).toBe(0);
+  });
+
+  it("gives a lone pane no margin", () => {
+    for (const gap of ["off", "4", "8", "12"] as const) {
+      expect(paneMarginPx(gap, 1)).toBe(0);
+    }
   });
 
   it("passes the outer edges down a split", () => {

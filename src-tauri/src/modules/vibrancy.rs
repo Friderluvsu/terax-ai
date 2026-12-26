@@ -59,8 +59,8 @@ pub fn parse_hex_rgb(value: &str) -> Option<[u8; 3]> {
 /// through. With the backdrop off the window is opaque again and painted with
 /// `background` (the theme's window colour, `#rrggbb`).
 ///
-/// `dark` only matters for Mica, which tints its own backdrop and cannot read
-/// the webview's theme.
+/// `dark` tints the backdrop itself: Mica and `NSVisualEffectView` otherwise
+/// follow the system, which may differ from the theme picked in Terax.
 #[tauri::command]
 pub fn window_set_backdrop(
     window: tauri::WebviewWindow,
@@ -99,13 +99,15 @@ fn os_build() -> u32 {
 fn set_backdrop(
     window: &tauri::WebviewWindow,
     enabled: bool,
-    _dark: bool,
+    dark: bool,
     rgb: [u8; 3],
 ) -> Result<(), String> {
     use window_vibrancy::{apply_vibrancy, clear_vibrancy, NSVisualEffectMaterial};
 
     if enabled {
         set_window_see_through(window, true, rgb)?;
+        // apply_vibrancy always inserts a new view; a theme flip replaces it.
+        clear_vibrancy(window).map_err(|e| e.to_string())?;
         // UnderWindowBackground is the material meant for a whole-window
         // backdrop; Sidebar/HudWindow are for panels drawn on top of content.
         apply_vibrancy(
@@ -114,11 +116,47 @@ fn set_backdrop(
             None,
             None,
         )
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+        set_effect_appearance(window, dark)
     } else {
         clear_vibrancy(window).map_err(|e| e.to_string())?;
         set_window_see_through(window, false, rgb)
     }
+}
+
+#[cfg(target_os = "macos")]
+fn appearance_name(dark: bool) -> &'static str {
+    if dark {
+        "NSAppearanceNameDarkAqua"
+    } else {
+        "NSAppearanceNameAqua"
+    }
+}
+
+/// Pins the effect view, and only it, to the theme. Changing the window or app
+/// appearance instead would also change what `prefers-color-scheme` reports and
+/// break the System mode.
+#[cfg(target_os = "macos")]
+fn set_effect_appearance(window: &tauri::WebviewWindow, dark: bool) -> Result<(), String> {
+    use objc2::runtime::AnyObject;
+    use objc2::{class, msg_send};
+    use objc2_foundation::NSString;
+
+    /// `NS_VIEW_TAG_BLUR_VIEW` in window-vibrancy, which does not export it.
+    const EFFECT_VIEW_TAG: isize = 91_376_254;
+
+    window
+        .with_webview(move |platform| unsafe {
+            // The closure runs on the main thread; messages to nil are no-ops.
+            let ns_window = platform.ns_window() as *mut AnyObject;
+            let content: *mut AnyObject = msg_send![ns_window, contentView];
+            let effect: *mut AnyObject = msg_send![content, viewWithTag: EFFECT_VIEW_TAG];
+            let name = NSString::from_str(appearance_name(dark));
+            let appearance: *mut AnyObject =
+                msg_send![class!(NSAppearance), appearanceNamed: &*name];
+            let _: () = msg_send![effect, setAppearance: appearance];
+        })
+        .map_err(|e| e.to_string())
 }
 
 /// Toggles the web view's own fill through key-value coding.
@@ -282,13 +320,23 @@ mod tests {
 
     #[cfg(target_os = "macos")]
     mod objc {
-        use super::super::set_draws_background;
-        use objc2::msg_send;
+        use super::super::{appearance_name, set_draws_background};
         use objc2::runtime::{AnyClass, AnyObject};
+        use objc2::{class, msg_send};
 
         fn instance(class: &std::ffi::CStr) -> *mut AnyObject {
             let class = AnyClass::get(class).expect("Foundation class");
             unsafe { msg_send![class, new] }
+        }
+
+        #[test]
+        fn appearance_names_exist_in_appkit() {
+            for dark in [true, false] {
+                let name = objc2_foundation::NSString::from_str(appearance_name(dark));
+                let found: *mut AnyObject =
+                    unsafe { msg_send![class!(NSAppearance), appearanceNamed: &*name] };
+                assert!(!found.is_null());
+            }
         }
 
         #[test]

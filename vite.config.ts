@@ -191,6 +191,10 @@ export default defineConfig(async ({ mode }): Promise<UserConfig> => ({
         ],
       },
       output: {
+        // Hashes do not compress and repeat in every import between ~270 chunks.
+        // The files are served from the app itself, so seven (the minimum here) are enough.
+        entryFileNames: "assets/[name]-[hash:7].js",
+        chunkFileNames: "assets/[name]-[hash:7].js",
         // Two prioritised groups instead of one `manualChunks` function. With a
         // single group Rolldown resolves overlapping claims in first-seen order
         // and `includeDependenciesRecursively` (default on) lets a feature

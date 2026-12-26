@@ -37,6 +37,7 @@ import {
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useEffect, useRef, useState } from "react";
 import { SectionHeader } from "../components/SectionHeader";
+import { GroupLabel } from "../components/SettingGroup";
 
 const ICON_OPTIONS: AgentIconId[] = [
   "coder",
@@ -70,7 +71,7 @@ export function AgentsSection() {
   const [editingSnippet, setEditingSnippet] = useState<Snippet | null>(null);
 
   return (
-    <div className="flex flex-col gap-7">
+    <div className="flex flex-col gap-6">
       <SectionHeader
         title="Agents"
         description="Personas and snippets the AI uses. Switch agents from the input bar."
@@ -80,7 +81,7 @@ export function AgentsSection() {
 
       <section className="flex flex-col gap-2">
         <div className="flex items-center justify-between">
-          <Label>Agents</Label>
+          <GroupLabel>Agents</GroupLabel>
           <Button
             size="sm"
             variant="outline"
@@ -117,8 +118,8 @@ export function AgentsSection() {
       <section className="flex flex-col gap-2">
         <div className="flex items-center justify-between">
           <div className="flex flex-col">
-            <Label>Snippets</Label>
-            <span className="text-[10.5px] text-muted-foreground">
+            <GroupLabel>Snippets</GroupLabel>
+            <span className="text-[11.5px] text-muted-foreground">
               Reusable instructions you can drop into any prompt with{" "}
               <code className="rounded bg-muted/50 px-1 font-mono">
                 #handle
@@ -165,7 +166,7 @@ export function AgentsSection() {
                     {s.name}
                   </span>
                   {s.description ? (
-                    <span className="truncate text-[10.5px] text-muted-foreground">
+                    <span className="truncate text-[11.5px] text-muted-foreground">
                       {s.description}
                     </span>
                   ) : null}
@@ -255,12 +256,12 @@ function AgentCard({
           <span className="flex items-center gap-1.5 text-[12.5px] font-medium">
             {agent.name}
             {agent.builtIn ? (
-              <span className="rounded bg-muted/50 px-1 py-0.5 text-[9px] tracking-wide text-muted-foreground uppercase">
+              <span className="rounded bg-muted/50 px-1 py-0.5 text-[11px] tracking-wide text-muted-foreground uppercase">
                 Built-in
               </span>
             ) : null}
           </span>
-          <span className="line-clamp-2 text-[10.5px] leading-relaxed text-muted-foreground">
+          <span className="line-clamp-2 text-[11.5px] leading-relaxed text-muted-foreground">
             {agent.description}
           </span>
         </div>
@@ -270,7 +271,7 @@ function AgentCard({
           size="sm"
           variant={active ? "default" : "outline"}
           onClick={onActivate}
-          className="h-6 gap-1 px-2 text-[10.5px]"
+          className="h-6 gap-1 px-2 text-[11.5px]"
         >
           {active ? (
             <>
@@ -353,6 +354,8 @@ function AgentEditorDialog({
                     <button
                       key={id}
                       type="button"
+                      aria-label={`${id} icon`}
+                      aria-pressed={active}
                       onClick={() => setDraft({ ...draft, icon: id })}
                       className={cn(
                         "flex size-7 items-center justify-center rounded-md border transition-colors",
@@ -475,7 +478,7 @@ function SnippetEditorDialog({
                 />
               </div>
               {handleErr ? (
-                <span className="text-[10px] text-destructive">
+                <span className="text-[11px] text-destructive">
                   {handleErr}
                 </span>
               ) : null}
@@ -538,9 +541,9 @@ function CustomInstructionsBlock({ value }: { value: string }) {
   return (
     <div className="flex flex-col gap-2">
       <div className="flex items-center justify-between">
-        <Label>Custom instructions</Label>
+        <GroupLabel>Custom instructions</GroupLabel>
         {/* {savedTick > 0 ? (
-          <span className="text-[10px] text-muted-foreground">Saved</span>
+          <span className="text-[11px] text-muted-foreground">Saved</span>
         ) : null} */}
         {draft && (
           <Button size="xs" onClick={() => void setCustomInstructions(draft)}>

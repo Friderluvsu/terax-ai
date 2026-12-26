@@ -24,6 +24,24 @@ export function paneGapPx(gap: PaneGap): number {
   return gap === "off" ? 1 : Number(gap);
 }
 
+/**
+ * Margin around a tab's framed panes, in CSS pixels: the same as between them.
+ * A lone pane has nothing to be told apart from and fills the whole area.
+ */
+export function paneMarginPx(gap: PaneGap, paneCount: number): number {
+  return paneCount > 1 && gap !== "off" ? Number(gap) : 0;
+}
+
+/** Insets an absolutely placed pane area and paints the freed margin. */
+export function paneMarginStyle(margin: number): {
+  inset: number;
+  boxShadow?: string;
+} {
+  return margin > 0
+    ? { inset: margin, boxShadow: `0 0 0 ${margin}px var(--pane-canvas)` }
+    : { inset: 0 };
+}
+
 /** The sides of its parent that child `index` of `count` still touches. */
 export function childEdges(
   parent: PaneEdges,

@@ -7,7 +7,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 import { usePreferencesStore } from "@/modules/settings/preferences";
@@ -41,15 +40,18 @@ import {
 import { listBuiltinThemes } from "@/modules/theme/themes";
 import { DEFAULT_THEME_ID } from "@/modules/theme/types";
 import { validateTheme } from "@/modules/theme/validateTheme";
+import { type Backdrop, getBackdropKind } from "@/modules/theme/vibrancy";
 import {
-  type Backdrop,
-  getBackdropKind,
-} from "@/modules/theme/vibrancy";
-import { Edit02Icon, PlusSignIcon } from "@hugeicons/core-free-icons";
+  Delete02Icon,
+  Edit02Icon,
+  PlusSignIcon,
+} from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { LabeledSlider } from "../components/LabeledSlider";
 import { SectionHeader } from "../components/SectionHeader";
+import { GroupLabel, SettingGroup } from "../components/SettingGroup";
 import { SettingRow } from "../components/SettingRow";
 import { useSettingsEmbedded } from "../settingsHost";
 
@@ -166,19 +168,24 @@ export function ThemesSection() {
       />
 
       {backdrop === "none" ? null : (
-        <SettingRow
-          title={backdrop === "mica" ? "Mica background" : "Window vibrancy"}
-          description={
-            backdrop === "mica"
-              ? "Blend the header, status bar and gutters into the desktop wallpaper. Windows 11 only."
-              : "Frost the header, status bar and gutters over what is behind the window. Panes stay solid."
-          }
-        >
-          <Switch
-            checked={windowVibrancy}
-            onCheckedChange={(v) => void setWindowVibrancy(v)}
-          />
-        </SettingRow>
+        <SettingGroup title="Window">
+          <SettingRow
+            title={backdrop === "mica" ? "Mica background" : "Window vibrancy"}
+            description={
+              backdrop === "mica"
+                ? "Blend the header, status bar and gutters into the desktop wallpaper. Windows 11 only."
+                : "Frost the header, status bar and gutters over what is behind the window. Panes stay solid."
+            }
+          >
+            <Switch
+              aria-label={
+                backdrop === "mica" ? "Mica background" : "Window vibrancy"
+              }
+              checked={windowVibrancy}
+              onCheckedChange={(v) => void setWindowVibrancy(v)}
+            />
+          </SettingRow>
+        </SettingGroup>
       )}
 
       <div
@@ -194,7 +201,7 @@ export function ThemesSection() {
         }}
       >
         <div className="flex items-center justify-between">
-          <Label>Theme</Label>
+          <GroupLabel>Theme</GroupLabel>
           <div className="flex items-center gap-1.5">
             <Button
               variant="outline"
@@ -230,7 +237,7 @@ export function ThemesSection() {
             {importError}
           </div>
         ) : null}
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid auto-rows-fr grid-cols-2 gap-2">
           {themes.map((t) => {
             const v =
               t.variants[resolvedMode] ?? t.variants.dark ?? t.variants.light;
@@ -242,93 +249,95 @@ export function ThemesSection() {
             const selected = themeId === t.id;
             const isCustom = customIds.has(t.id);
             return (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => setThemeId(t.id)}
-                className={cn(
-                  "group flex items-center gap-3 rounded-lg border p-2.5 text-left transition-all",
-                  selected
-                    ? "border-foreground/60 ring-1 ring-foreground/20"
-                    : "border-border/60 hover:border-border",
-                )}
-              >
-                <div
-                  className="flex h-10 w-14 shrink-0 items-center justify-center gap-1 rounded-md border border-border/40"
-                  style={{ background: swatchBg }}
+              <div key={t.id} className="group relative">
+                <button
+                  type="button"
+                  aria-pressed={selected}
+                  onClick={() => setThemeId(t.id)}
+                  className={cn(
+                    "flex size-full items-center gap-3 rounded-lg border p-2.5 text-left transition-colors",
+                    isCustom && "pr-16",
+                    selected
+                      ? "border-foreground/60 ring-1 ring-foreground/20"
+                      : "border-border/60 hover:border-border",
+                  )}
                 >
-                  <span
-                    className="h-5 w-2 rounded-sm"
-                    style={{ background: swatchAccent }}
-                  />
-                  <span
-                    className="h-5 w-2 rounded-sm"
-                    style={{ background: swatchFg, opacity: 0.7 }}
-                  />
-                  <span
-                    className="h-5 w-2 rounded-sm"
-                    style={{ background: swatchMuted }}
-                  />
-                </div>
-                <div className="flex min-w-0 flex-1 flex-col">
-                  <span className="truncate text-[12.5px] font-medium">
-                    {t.name}
-                  </span>
-                  {t.description ? (
-                    <span className="truncate text-[11px] text-muted-foreground">
-                      {t.description}
-                    </span>
-                  ) : null}
-                </div>
-                {isCustom ? (
-                  <span className="ml-1 flex shrink-0 items-center gap-0.5 opacity-0 transition group-hover:opacity-100">
+                  <div
+                    className="flex h-10 w-14 shrink-0 items-center justify-center gap-1 rounded-md border border-border/40"
+                    style={{ background: swatchBg }}
+                  >
                     <span
-                      role="button"
+                      className="h-5 w-2 rounded-sm"
+                      style={{ background: swatchAccent }}
+                    />
+                    <span
+                      className="h-5 w-2 rounded-sm"
+                      style={{ background: swatchFg, opacity: 0.7 }}
+                    />
+                    <span
+                      className="h-5 w-2 rounded-sm"
+                      style={{ background: swatchMuted }}
+                    />
+                  </div>
+                  <div className="flex min-w-0 flex-1 flex-col">
+                    <span className="truncate text-[12.5px] font-medium">
+                      {t.name}
+                    </span>
+                    {t.description ? (
+                      <span className="line-clamp-2 text-[11.5px] leading-snug text-muted-foreground">
+                        {t.description}
+                      </span>
+                    ) : null}
+                  </div>
+                </button>
+                {isCustom ? (
+                  <span className="absolute top-1/2 right-2 flex -translate-y-1/2 items-center gap-0.5 opacity-0 transition group-focus-within:opacity-100 group-hover:opacity-100">
+                    <button
+                      type="button"
                       aria-label={`Edit ${t.name}`}
                       className="inline-flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onEditTheme(t.id);
-                      }}
+                      onClick={() => onEditTheme(t.id)}
                     >
                       <HugeiconsIcon
                         icon={Edit02Icon}
                         size={12}
                         strokeWidth={1.75}
                       />
-                    </span>
-                    <span
-                      role="button"
+                    </button>
+                    <button
+                      type="button"
                       aria-label={`Remove ${t.name}`}
                       className="inline-flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-destructive"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        void onRemoveCustomTheme(t.id);
-                      }}
+                      onClick={() => void onRemoveCustomTheme(t.id)}
                     >
-                      ×
-                    </span>
+                      <HugeiconsIcon
+                        icon={Delete02Icon}
+                        size={12}
+                        strokeWidth={1.75}
+                      />
+                    </button>
                   </span>
                 ) : null}
-              </button>
+              </div>
             );
           })}
         </div>
       </div>
 
-      <div className="flex flex-col gap-2">
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex min-w-0 flex-col">
-            <Label>Editor theme</Label>
-            <span className="text-[11px] text-muted-foreground">
-              Syntax colors for the code editor. Auto follows the app theme.
-            </span>
-          </div>
+      <SettingGroup title="Editor">
+        <SettingRow
+          title="Editor theme"
+          description="Syntax colors for the code editor. Automatic follows the app theme."
+        >
           <Select
             value={editorThemePref}
             onValueChange={(v) => void setEditorTheme(v as EditorThemePref)}
           >
-            <SelectTrigger size="sm" className="h-8 w-44 text-[12px]">
+            <SelectTrigger
+              aria-label="Editor theme"
+              size="sm"
+              className="h-8 w-52 text-[12px]"
+            >
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -354,8 +363,8 @@ export function ThemesSection() {
                 ))}
             </SelectContent>
           </Select>
-        </div>
-      </div>
+        </SettingRow>
+      </SettingGroup>
 
       <div
         role="presentation"
@@ -370,7 +379,7 @@ export function ThemesSection() {
         }}
       >
         <div className="flex items-center justify-between">
-          <Label>Background</Label>
+          <GroupLabel>Background</GroupLabel>
           <div className="flex items-center gap-2">
             {backgroundKind === "image" && backgroundImageId ? (
               <Button
@@ -417,7 +426,8 @@ export function ThemesSection() {
                 {Math.round(backgroundOpacity * 100)}%
               </span>
             </div>
-            <Slider
+            <LabeledSlider
+              label="Background opacity"
               value={[backgroundOpacity]}
               min={0}
               max={1}
@@ -430,7 +440,8 @@ export function ThemesSection() {
                 {backgroundBlur}px
               </span>
             </div>
-            <Slider
+            <LabeledSlider
+              label="Background blur"
               value={[backgroundBlur]}
               min={0}
               max={64}
@@ -446,13 +457,5 @@ export function ThemesSection() {
         )}
       </div>
     </div>
-  );
-}
-
-function Label({ children }: { children: React.ReactNode }) {
-  return (
-    <span className="text-[11px] font-medium tracking-tight text-muted-foreground">
-      {children}
-    </span>
   );
 }

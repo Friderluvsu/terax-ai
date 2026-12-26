@@ -175,6 +175,7 @@ export const ExplorerSearch = forwardRef<ExplorerSearchHandle, Props>(function E
             className="absolute top-1/2 left-4 -translate-y-1/2 text-muted-foreground"
           />
           <Input
+            aria-label="Search files"
             ref={inputRef}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
@@ -264,7 +265,7 @@ export const ExplorerSearch = forwardRef<ExplorerSearchHandle, Props>(function E
                           />
                         )}
                         <span className="truncate">{hit.name}</span>
-                        <span className="ml-auto truncate text-[10px] text-muted-foreground">
+                        <span className="ml-auto truncate text-[10.5px] text-muted-foreground">
                           {hit.rel}
                         </span>
                       </button>
@@ -330,7 +331,7 @@ export const ExplorerSearch = forwardRef<ExplorerSearchHandle, Props>(function E
               })
             )}
             {truncated && results.length > 0 ? (
-              <div className="px-3 py-1.5 text-[10px] text-muted-foreground">
+              <div className="px-3 py-1.5 text-[10.5px] text-muted-foreground">
                 Showing partial results — refine your query.
               </div>
             ) : null}

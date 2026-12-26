@@ -39,6 +39,7 @@ import { tags as t } from "@lezer/highlight";
 import { completionIcon } from "./completionIcons";
 import { historyOpen, historyPopover } from "./historyPopover";
 import { inlineSuggestion } from "./inlineSuggest";
+import { inputMotion } from "./inputMotion";
 import { pathCompletionResult, pathCompletions } from "./pathComplete";
 import { usesWindowsShell } from "./shellSyntax";
 import { shellWordAt } from "./shellWord";
@@ -417,6 +418,7 @@ export function createShellEditor(opts: ShellEditorOptions): ShellEditorHandle {
       crosshairCursor(),
       EditorState.allowMultipleSelections.of(true),
       EditorView.lineWrapping,
+      inputMotion(),
       tooltips({ parent: document.body }),
       shellLanguage,
       highlightComp.of(syntaxHighlighting(highlightStyle())),

@@ -92,7 +92,7 @@ export function CwdBreadcrumb({
   if (!cwd) {
     if (!emptyLabel) return null;
     return (
-      <span className="text-xs text-muted-foreground/70">{emptyLabel}</span>
+      <span className="text-xs text-muted-foreground">{emptyLabel}</span>
     );
   }
 
@@ -271,7 +271,8 @@ function CollapsedSegments({
           <DropdownMenuTrigger asChild>
             <button
               type="button"
-              title="Show hidden folders"
+              title="Parent folders"
+              aria-label="Parent folders"
               className="flex items-center rounded-sm px-1 text-muted-foreground hover:bg-accent hover:text-foreground"
             >
               <HugeiconsIcon

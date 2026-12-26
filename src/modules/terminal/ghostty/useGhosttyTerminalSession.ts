@@ -89,6 +89,7 @@ import type {
   WebGlTerminalSurface,
   WebGlTerminalSurfaceOptions,
 } from "./webgl/WebGlTerminalSurface";
+import type { GhosttyGpuFrame } from "./GhosttyTerminalModel";
 
 type GhosttyBackend = Extract<TerminalBackendKind, `ghostty-${string}`>;
 type GhosttySurface = WebGpuTerminalSurface | WebGlTerminalSurface;
@@ -161,6 +162,39 @@ type GhosttyStartupTimings = {
 };
 
 const sessions = new Map<number, GhosttySession>();
+
+let textMotion: typeof import("./textMotion") | null = null;
+
+/** Loaded with the first session: it learns each glyph's text as it is printed. */
+async function loadTextMotion(): Promise<void> {
+  textMotion ??= await import("./textMotion").catch(() => null);
+}
+
+function animateText(
+  session: GhosttySession,
+  model: GhosttyTerminalModelApi,
+  frame?: GhosttyGpuFrame,
+): void {
+  const { surface, font } = session;
+  if (!textMotion || !surface) return;
+  const host = {
+    root: surface.eventTarget(),
+    cell: surface.cellSize(),
+    shiftY: surface.gridShiftY(),
+    font,
+    scrolled: () => model.scrollPosition().offset !== 0,
+    cursor: () => model.cursor(),
+  };
+  if (frame) textMotion.textMotionFrame(host, frame);
+  else if (surface.backend === "ghostty-webgl")
+    textMotion.textMotionCells(
+      host,
+      () => model.renderCells(),
+      model.cols,
+      model.rows,
+      model.revision(),
+    );
+}
 const textEncoder = new TextEncoder();
 const oscClipboard = new LatestClipboardWrite(writeTerminalClipboard);
 
@@ -774,6 +808,7 @@ async function initializeSessionGeneration(
   })();
   const corePromise = coreRuntime.preload().then(() => mark("coreReadyMs"));
   const webGpuPreload = { error: null as Error | null };
+  const textMotionReady = loadTextMotion();
   const rendererPromise =
     session.backend === "ghostty-webgpu"
       ? getWebGpuTerminalRuntime()
@@ -867,6 +902,7 @@ async function initializeSessionGeneration(
   const blockSession = ghosttyBlocks(session.leafId);
   if (blockSession) {
     blockSession.cellHeight = () => session.surface?.cellSize().height ?? 0;
+    blockSession.scrollLag = () => session.surface?.scrollLag?.() ?? 0;
     // The shell/prompt input switch only depends on the block mode, so it runs
     // when the mode changes instead of after every PTY chunk.
     blockSession.modeEffect = () => applyBlockInputMode(session);
@@ -889,7 +925,10 @@ async function initializeSessionGeneration(
       session.ptyResize.send(cols, rows);
     },
     onFirstFrame: () => mark("firstFrameMs"),
-    onFrame: () => ghosttyBlocks(session.leafId)?.present(),
+    onFrame: () => {
+      ghosttyBlocks(session.leafId)?.present();
+      animateText(session, model);
+    },
     onRequestFocus: () => focusGhosttySession(session.leafId),
     // Opening, confirming and resolving links is only needed on a click.
     onOpenLink: (link) => {
@@ -922,6 +961,10 @@ async function initializeSessionGeneration(
   let webGpuFallbackStarted = false;
   const webGpuSurfaceOptions = {
     ...surfaceBaseOptions,
+    onCells: (frame: GhosttyGpuFrame) => animateText(session, model, frame),
+    smoothScroll: () =>
+      usePreferencesStore.getState().terminalSmoothScroll &&
+      !matchMedia("(prefers-reduced-motion: reduce)").matches,
     onError: (error: Error) => {
       logSurfaceError("ghostty-webgpu", error);
       if (webGpuFallbackStarted) return;
@@ -934,6 +977,7 @@ async function initializeSessionGeneration(
   let surface: GhosttySurface | null = null;
   if (session.backend === "ghostty-webgpu" && !webGpuPreload.error) {
     try {
+      await textMotionReady;
       surface = await WebGpuTerminalSurface.create(webGpuSurfaceOptions);
     } catch (error) {
       webGpuPreload.error = toError(error);

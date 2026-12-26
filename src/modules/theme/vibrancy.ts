@@ -165,13 +165,9 @@ async function run(
     background = readFrameColor() ?? undefined;
   }
 
-  // Mica tints its own backdrop and cannot read the webview theme, so it has
-  // to be rebuilt on a mode flip; NSVisualEffectView adapts on its own.
-  const key = on
-    ? kind === "mica"
-      ? `on:${dark}`
-      : "on"
-    : `off:${themeId}:${background ?? dark}`;
+  // Both backdrops follow the system theme unless told otherwise, so a mode
+  // flip in Terax has to reach the native side.
+  const key = on ? `on:${dark}` : `off:${themeId}:${background ?? dark}`;
   if (key === applied) return;
 
   try {

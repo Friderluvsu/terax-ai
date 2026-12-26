@@ -68,7 +68,7 @@ function FeedLine({ item, full }: { item: FeedItem; full: boolean }) {
           ) : null}
         </div>
         {full && item.result ? (
-          <div className="line-clamp-4 whitespace-pre-wrap pl-3 text-muted-foreground/70">
+          <div className="line-clamp-4 whitespace-pre-wrap pl-3 text-muted-foreground">
             {item.result}
           </div>
         ) : null}
@@ -138,7 +138,7 @@ function SubCard({
         title={
           expanded ? "Back to all sub-agents" : "Show this sub-agent alone"
         }
-        className="flex h-[30px] shrink-0 cursor-pointer items-center gap-2 border-b border-border px-2.5 text-left text-[12px] outline-none hover:bg-foreground/[0.04] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/40"
+        className="flex h-[30px] shrink-0 cursor-pointer items-center gap-2 border-b border-border px-2.5 text-left text-[12px] outline-none hover:bg-foreground/[0.04] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
       >
         {expanded ? (
           <HugeiconsIcon
@@ -152,11 +152,11 @@ function SubCard({
           {sub.type}
         </span>
         {meta.model ? (
-          <span className="shrink-0 text-[10.5px] text-muted-foreground/70">
+          <span className="shrink-0 text-[10.5px] text-muted-foreground">
             {meta.model}
           </span>
         ) : null}
-        <span className="ml-auto shrink-0 text-[10.5px] tabular-nums text-muted-foreground/70">
+        <span className="ml-auto shrink-0 text-[10.5px] tabular-nums text-muted-foreground">
           {age(sub, now)}
         </span>
         <SubState state={sub.state} />
@@ -184,7 +184,7 @@ function SubCard({
         )}
       >
         {steps.length === 0 ? (
-          <div className="text-muted-foreground/60">
+          <div className="text-muted-foreground">
             {sub.state === "running" ? "Starting..." : "No steps recorded"}
           </div>
         ) : (
@@ -214,7 +214,7 @@ function ListRow({
       onClick={onPick}
       onMouseDown={(event) => event.preventDefault()}
       title="Show as a card"
-      className="flex h-[26px] w-full shrink-0 cursor-pointer items-center gap-2 rounded-md px-2 text-left text-[11.5px] outline-none hover:bg-foreground/[0.06] focus-visible:ring-2 focus-visible:ring-primary/40"
+      className="flex h-[26px] w-full shrink-0 cursor-pointer items-center gap-2 rounded-md px-2 text-left text-[11.5px] outline-none hover:bg-foreground/[0.06] focus-visible:ring-2 focus-visible:ring-ring"
     >
       <span className="flex size-3 shrink-0 items-center justify-center">
         <SubState state={sub.state} />
@@ -229,7 +229,7 @@ function ListRow({
       >
         {sub.type}
       </span>
-      <span className="ml-auto shrink-0 text-[10.5px] tabular-nums text-muted-foreground/60">
+      <span className="ml-auto shrink-0 text-[10.5px] tabular-nums text-muted-foreground">
         {age(sub, now)}
       </span>
     </button>
@@ -367,8 +367,9 @@ export default function SubagentRail({
   if (!shown) return null;
   return (
     // Beside the terminal, 240 px wide (300 in wide panes); a pane under 560 px
-    // keeps its terminal width and gets the rail floating over its right side.
-    <div className="flex h-full shrink-0 @max-[559px]/cell:absolute @max-[559px]/cell:inset-y-0 @max-[559px]/cell:right-0 @max-[559px]/cell:z-20">
+    // keeps its terminal width and gets the rail floating over its right side. A
+    // lone pane has no margin of its own, so the rail brings one.
+    <div className="flex h-full shrink-0 bg-[var(--pane-canvas)] group-data-lone/cell:py-2 group-data-lone/cell:pr-2 @max-[559px]/cell:absolute @max-[559px]/cell:inset-y-0 @max-[559px]/cell:right-0 @max-[559px]/cell:z-20">
       <div
         className="relative h-full shrink-0 bg-[var(--pane-canvas)]"
         style={{ width: CONNECTOR_PX }}
@@ -411,7 +412,7 @@ export default function SubagentRail({
               >
                 <div className="flex h-[26px] shrink-0 items-center px-2.5 text-[11px] font-medium text-muted-foreground">
                   {overflow.length} more
-                  <span className="ml-1 text-muted-foreground/60">
+                  <span className="ml-1 text-muted-foreground">
                     · click to show
                   </span>
                 </div>

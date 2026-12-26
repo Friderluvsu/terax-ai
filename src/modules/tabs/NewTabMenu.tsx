@@ -97,6 +97,7 @@ export function NewTabMenu({
                 size="icon"
                 className="ml-1 size-6 shrink-0 rounded-full bg-foreground/[0.06] text-muted-foreground ring-1 ring-inset ring-foreground/[0.04] hover:bg-foreground/[0.12] hover:text-foreground"
                 title="New tab"
+                aria-label="New tab"
               >
                 <HugeiconsIcon icon={PlusSignIcon} size={14} strokeWidth={2} />
               </Button>
@@ -120,13 +121,13 @@ export function NewTabMenu({
               />
               <Item
                 icon={ComputerTerminal02Icon}
-                label="Blocks"
+                label="Blocks terminal"
                 onSelect={onNewBlock}
                 keys={blockHint}
               />
               <Item
                 icon={IncognitoIcon}
-                label="Privacy"
+                label="Private terminal"
                 onSelect={onNewPrivate}
                 keys={privateHint}
               />
@@ -151,13 +152,13 @@ export function NewTabMenu({
               />
               <Item
                 icon={Globe02Icon}
-                label="Preview"
+                label="Web preview"
                 onSelect={onNewPreview}
                 keys={previewHint}
               />
               <Item
                 icon={GitBranchIcon}
-                label="Git Graph"
+                label="Commit graph"
                 onSelect={onNewGitGraph}
               />
               <Separator />

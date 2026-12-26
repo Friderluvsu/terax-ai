@@ -101,6 +101,48 @@
   opacity: 0.5;
 }
 
+/* Typed text rises into the input and erased text sinks (inputMotion.ts). */
+.cm-rise {
+  display: inline-block;
+  animation: cm-rise 170ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+.cm-appear {
+  animation: cm-appear var(--dur-fast) ease-out;
+}
+.cm-sink {
+  position: relative;
+  display: inline-block;
+  width: 0;
+  pointer-events: none;
+}
+.cm-sink > span {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  white-space: pre;
+  animation: cm-sink 140ms ease-in forwards;
+}
+@keyframes cm-rise {
+  from {
+    opacity: 0;
+    transform: translateY(70%);
+  }
+}
+@keyframes cm-appear {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes cm-sink {
+  from {
+    opacity: 0.9;
+  }
+  to {
+    opacity: 0;
+    transform: translateY(50%);
+  }
+}
+
 /* Block chrome overlay. Premium: muted, color only signals failure. */
 .bt-divider {
   position: absolute;

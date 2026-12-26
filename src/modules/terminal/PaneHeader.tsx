@@ -105,7 +105,7 @@ function HeaderButton({
       onMouseDown={(event) => event.preventDefault()}
       title={hint ? `${label} (${hint})` : label}
       aria-label={label}
-      className="flex size-[22px] shrink-0 cursor-pointer items-center justify-center rounded-[5px] text-muted-foreground outline-none transition-colors hover:bg-foreground/[0.08] hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary/40"
+      className="flex size-[22px] shrink-0 cursor-pointer items-center justify-center rounded-[5px] text-muted-foreground outline-none transition-colors hover:bg-foreground/[0.08] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
     >
       <Glyph name={icon} />
     </button>
@@ -161,7 +161,7 @@ function SubagentChip({ leafId }: { leafId: number }) {
       aria-pressed={open}
       title={`${open ? "Hide" : "View all"} sub-agents${running > 0 ? ` (${running} running)` : ""}`}
       className={cn(
-        "flex h-[20px] shrink-0 cursor-pointer items-center gap-1.5 rounded-[5px] border px-1.5 text-[11px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-primary/40",
+        "flex h-[20px] shrink-0 cursor-pointer items-center gap-1.5 rounded-[5px] border px-1.5 text-[11px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
         open
           ? "border-[var(--pane-focus)]/50 bg-[color-mix(in_oklab,var(--pane-focus)_14%,transparent)] text-foreground"
           : "border-border text-muted-foreground hover:text-foreground",
@@ -186,7 +186,7 @@ function SubagentChip({ leafId }: { leafId: number }) {
       {running > 0 ? (
         <span className="text-emerald-500 tabular-nums">{running}</span>
       ) : null}
-      <span aria-hidden="true" className="text-muted-foreground/70">
+      <span aria-hidden="true" className="text-muted-foreground">
         {open ? "‹" : "›"}
       </span>
     </button>
@@ -352,7 +352,7 @@ export const PaneHeader = memo(function PaneHeader({
             }
             onMouseDown={(event) => event.preventDefault()}
             className={cn(
-              "flex size-[22px] shrink-0 cursor-grab items-center justify-center rounded-[5px] text-muted-foreground outline-none hover:bg-foreground/[0.08] hover:text-foreground active:cursor-grabbing",
+              "flex size-[22px] shrink-0 cursor-grab items-center justify-center rounded-[5px] text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring hover:bg-foreground/[0.08] hover:text-foreground active:cursor-grabbing",
               dragging && "visible",
             )}
           >

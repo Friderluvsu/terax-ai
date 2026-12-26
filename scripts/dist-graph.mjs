@@ -117,10 +117,10 @@ function distPath(href) {
   return posix.normalize(href.replace(/^\/+/, ""));
 }
 
-/** Strip the content hash: `ai-anthropic-BhxtMjzw.js` -> `ai-anthropic`. */
+/** Strip the content hash: `ai-anthropic-BhxtMjz.js` -> `ai-anthropic`. */
 export function chunkName(file) {
   const base = posix.basename(file).replace(/\.js$/, "");
-  return base.replace(/-[A-Za-z0-9_-]{8}$/, "");
+  return base.replace(/-[A-Za-z0-9_-]{7,8}$/, "");
 }
 
 

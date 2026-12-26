@@ -659,6 +659,7 @@ export default function App() {
   ]);
 
   const { askPopup, setAskPopup, onAskFromSelection } = useSelectionAskAi({
+    enabled: hasComposer,
     captureActiveSelection,
     askFromSelection,
   });

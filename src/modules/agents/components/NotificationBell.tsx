@@ -169,7 +169,7 @@ function NotificationRow({
         {displayAgent(n.agent)}{" "}
         <span className="text-muted-foreground">{NOTIF_LABEL[n.kind]}</span>
       </span>
-      <span className="shrink-0 text-[10px] tabular-nums text-muted-foreground">
+      <span className="shrink-0 text-[10.5px] tabular-nums text-muted-foreground">
         {relativeTime(n.at)}
       </span>
     </button>
@@ -253,6 +253,7 @@ export function NotificationBell({ onActivate, onActivateLocal }: Props) {
           size="icon"
           className="relative size-7 shrink-0 rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
           title="Agent notifications"
+          aria-label="Agent notifications"
         >
           <HugeiconsIcon
             icon={Notification01Icon}
@@ -277,7 +278,7 @@ export function NotificationBell({ onActivate, onActivateLocal }: Props) {
           </span>
           <div className="ml-auto flex items-center gap-2">
             {activeCount > 0 ? (
-              <span className="rounded-full bg-accent px-1.5 py-0.5 text-[10px] font-medium tabular-nums text-muted-foreground">
+              <span className="rounded-full bg-accent px-1.5 py-0.5 text-[10.5px] font-medium tabular-nums text-muted-foreground">
                 {activeCount} active
               </span>
             ) : null}
@@ -334,7 +335,7 @@ export function NotificationBell({ onActivate, onActivateLocal }: Props) {
             type="button"
             onClick={() => setAlertsOpen((v) => !v)}
             aria-expanded={alertsOpen}
-            className="flex w-full items-center gap-1.5 rounded-md px-2 py-1 text-[10px] font-medium uppercase tracking-wide text-muted-foreground/70 transition-colors hover:text-foreground"
+            className="flex w-full items-center gap-1.5 rounded-md px-2 py-1 text-[10.5px] font-medium uppercase tracking-wide text-muted-foreground transition-colors hover:text-foreground"
           >
             <HugeiconsIcon
               icon={Notification03Icon}
@@ -344,7 +345,7 @@ export function NotificationBell({ onActivate, onActivateLocal }: Props) {
             Agent alerts
             <span className="ml-auto flex items-center gap-1.5 normal-case tracking-normal">
               {enabledCount > 0 ? (
-                <span className="text-[10px] text-muted-foreground/60">
+                <span className="text-[10.5px] text-muted-foreground">
                   {enabledCount} on
                 </span>
               ) : null}

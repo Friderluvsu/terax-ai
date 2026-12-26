@@ -30,6 +30,7 @@ import {
 import { HugeiconsIcon } from "@hugeicons/react";
 import { type KeyboardEvent, useMemo, useState } from "react";
 import { SectionHeader } from "../components/SectionHeader";
+import { SettingGroup } from "../components/SettingGroup";
 
 export function ShortcutsSection() {
   const userShortcuts = usePreferencesStore((s) => s.shortcuts);
@@ -89,7 +90,7 @@ export function ShortcutsSection() {
             size={12}
             strokeWidth={2}
           />
-          Reset All
+          Reset all
         </Button>
       </div>
 
@@ -102,38 +103,34 @@ export function ShortcutsSection() {
         />
         <Input
           placeholder="Search shortcuts..."
+          aria-label="Search shortcuts"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           className="h-9 pl-9 text-[12.5px]"
         />
       </div>
 
-      <div className="flex flex-col gap-8">
+      <div className="flex flex-col gap-6">
         {SHORTCUT_GROUPS.map((group) => {
           const items = filteredShortcuts.filter((s) => s.group === group);
           if (items.length === 0) return null;
 
           return (
-            <div key={group} className="flex flex-col gap-3">
-              <h3 className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
-                {group}
-              </h3>
-              <div className="flex flex-col divide-y divide-border/40 rounded-lg border border-border/60 bg-card/40 overflow-hidden">
-                {items.map((s) => (
-                  <ShortcutRow
-                    key={s.id}
-                    shortcut={s}
-                    isRecording={recordingId === s.id}
-                    onStartRecording={() => setRecordingId(s.id)}
-                    onStopRecording={() => setRecordingId(null)}
-                    onRecord={(b) => onRecord(s.id, b)}
-                    onClear={() => onClear(s.id)}
-                    onReset={() => onResetShortcut(s.id)}
-                    userBindings={userShortcuts[s.id]}
-                  />
-                ))}
-              </div>
-            </div>
+            <SettingGroup key={group} title={group}>
+              {items.map((s) => (
+                <ShortcutRow
+                  key={s.id}
+                  shortcut={s}
+                  isRecording={recordingId === s.id}
+                  onStartRecording={() => setRecordingId(s.id)}
+                  onStopRecording={() => setRecordingId(null)}
+                  onRecord={(b) => onRecord(s.id, b)}
+                  onClear={() => onClear(s.id)}
+                  onReset={() => onResetShortcut(s.id)}
+                  userBindings={userShortcuts[s.id]}
+                />
+              ))}
+            </SettingGroup>
           );
         })}
       </div>
@@ -153,7 +150,7 @@ export function ShortcutsSection() {
               onClick={onResetAll}
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
             >
-              Reset All
+              Reset all
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -228,12 +225,39 @@ function ShortcutRow({
   };
 
   return (
-    <div className="group flex items-center justify-between px-3 py-2.5 transition-colors hover:bg-muted/30">
+    <div className="group flex items-center justify-between px-3.5 py-2 transition-colors hover:bg-foreground/[0.03]">
       <div className="flex flex-col gap-0.5">
-        <span className="text-[12.5px] font-medium">{shortcut.label}</span>
+        <span className="text-[13px] font-medium">{shortcut.label}</span>
       </div>
 
       <div className="flex items-center gap-2">
+        {!isRecording && (
+          <div className="flex items-center gap-1">
+            {isModified && (
+              <Button
+                variant="ghost"
+                size="icon"
+                className="size-7 text-muted-foreground hover:text-foreground"
+                onClick={onReset}
+                aria-label={`Reset shortcut for ${shortcut.label}`}
+                title="Reset to default"
+              >
+                <HugeiconsIcon icon={ArrowTurnBackwardIcon} size={12} />
+              </Button>
+            )}
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-7 text-muted-foreground hover:text-destructive opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100"
+              onClick={onClear}
+              aria-label={`Clear shortcut for ${shortcut.label}`}
+              title="Clear shortcut"
+            >
+              <HugeiconsIcon icon={Delete02Icon} size={12} />
+            </Button>
+          </div>
+        )}
+
         <button
           type="button"
           aria-label={
@@ -278,33 +302,6 @@ function ShortcutRow({
             </span>
           )}
         </button>
-
-        {!isRecording && (
-          <div className="flex items-center gap-1">
-            {isModified && (
-              <Button
-                variant="ghost"
-                size="icon"
-                className="size-7 text-muted-foreground hover:text-foreground"
-                onClick={onReset}
-                aria-label={`Reset shortcut for ${shortcut.label}`}
-                title="Reset to default"
-              >
-                <HugeiconsIcon icon={ArrowTurnBackwardIcon} size={12} />
-              </Button>
-            )}
-            <Button
-              variant="ghost"
-              size="icon"
-              className="size-7 text-muted-foreground hover:text-destructive opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100"
-              onClick={onClear}
-              aria-label={`Clear shortcut for ${shortcut.label}`}
-              title="Clear shortcut"
-            >
-              <HugeiconsIcon icon={Delete02Icon} size={12} />
-            </Button>
-          </div>
-        )}
       </div>
     </div>
   );

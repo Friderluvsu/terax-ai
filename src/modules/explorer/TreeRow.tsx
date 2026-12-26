@@ -110,7 +110,7 @@ function EntryRowImpl(props: EntryRowProps) {
         isSelected
           ? "bg-accent text-foreground"
           : gitignored
-            ? "text-muted-foreground/70"
+            ? "text-muted-foreground"
             : "text-foreground/85",
         isDropTarget && "bg-primary/10 ring-1 ring-inset ring-primary/60",
       )}

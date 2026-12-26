@@ -536,7 +536,7 @@ export function GitHistoryPane({
         ) : (
           <>
             <div
-              className="grid shrink-0 items-center gap-3 border-b border-border/40 bg-card/55 pr-3 text-[9.5px] font-semibold uppercase tracking-[0.14em] text-muted-foreground/70"
+              className="grid shrink-0 items-center gap-3 border-b border-border/40 bg-card/55 pr-3 text-[10.5px] font-semibold uppercase tracking-[0.14em] text-muted-foreground"
               style={{
                 height: TABLE_HEADER_HEIGHT,
                 gridTemplateColumns: gridTemplate,
@@ -598,7 +598,7 @@ export function GitHistoryPane({
                 </div>
               ) : null}
               {endReached && !activeSearch ? (
-                <div className="py-3 text-center text-[10.5px] text-muted-foreground/65">
+                <div className="py-3 text-center text-[10.5px] text-muted-foreground">
                   End of history
                 </div>
               ) : null}
@@ -726,7 +726,7 @@ const CommitRow = memo(function CommitRow({
           />
         ) : null}
       </div>
-      <span className="pl-px font-mono text-[10.5px] tabular-nums text-muted-foreground/80">
+      <span className="pl-px font-mono text-[10.5px] tabular-nums text-muted-foreground">
         {commit.shortSha}
       </span>
       <span
@@ -760,13 +760,13 @@ const CommitRow = memo(function CommitRow({
           {commit.author ? highlight(commit.author, query) : "Unknown"}
         </span>
       </span>
-      <span className="text-right font-mono text-[10.5px] tabular-nums text-muted-foreground/75">
+      <span className="text-right font-mono text-[10.5px] tabular-nums text-muted-foreground">
         {date}
       </span>
-      <span className="flex min-w-0 items-center justify-end gap-1.5 font-mono text-[10px] tabular-nums">
+      <span className="flex min-w-0 items-center justify-end gap-1.5 font-mono text-[10.5px] tabular-nums">
         {commit.filesChanged > 0 ? (
           <span
-            className="inline-flex items-center gap-1 text-muted-foreground/75"
+            className="inline-flex items-center gap-1 text-muted-foreground"
             title={`${commit.filesChanged} ${commit.filesChanged === 1 ? "file" : "files"} changed`}
           >
             <HugeiconsIcon
@@ -853,7 +853,7 @@ function CommitDetail({
           {commit.authorEmail ? (
             <>
               <span className="text-muted-foreground/45">·</span>
-              <span className="truncate text-muted-foreground/85">
+              <span className="truncate text-muted-foreground">
                 {commit.authorEmail}
               </span>
             </>
@@ -951,9 +951,9 @@ function CommitFiles({
   }
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex shrink-0 items-center justify-between px-3 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground/85">
+      <div className="flex shrink-0 items-center justify-between px-3 pb-1 pt-2 text-[10.5px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
         <span>Files</span>
-        <span className="rounded-sm bg-muted/55 px-1 py-px text-[9.5px] tabular-nums text-muted-foreground/85 normal-case tracking-normal">
+        <span className="rounded-sm bg-muted/55 px-1 py-px text-[10.5px] tabular-nums text-muted-foreground normal-case tracking-normal">
           {filesEntry.files.length}
         </span>
       </div>
@@ -994,14 +994,14 @@ const FileRow = memo(function FileRow({
           {fileName}
         </span>
         {dir ? (
-          <span className="min-w-0 flex-1 truncate text-[10px] leading-tight text-muted-foreground/80">
+          <span className="min-w-0 flex-1 truncate text-[10.5px] leading-tight text-muted-foreground">
             {dir}
           </span>
         ) : null}
       </div>
-      <div className="flex shrink-0 items-center gap-1 text-[10px] tabular-nums">
+      <div className="flex shrink-0 items-center gap-1 text-[10.5px] tabular-nums">
         {file.isBinary ? (
-          <span className="text-muted-foreground/70">binary</span>
+          <span className="text-muted-foreground">binary</span>
         ) : (
           <>
             {file.added > 0 ? (
@@ -1019,7 +1019,7 @@ const FileRow = memo(function FileRow({
       </div>
       <span
         className={cn(
-          "inline-flex w-4 shrink-0 justify-center text-[9.5px] font-bold leading-none tabular-nums",
+          "inline-flex w-4 shrink-0 justify-center text-[10.5px] font-bold leading-none tabular-nums",
           statusTone(file.status),
         )}
         title={file.statusLabel}

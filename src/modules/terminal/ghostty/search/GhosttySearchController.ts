@@ -90,6 +90,10 @@ export class GhosttySearchController implements TerminalSearchController {
     return this.search?.maskRevision ?? 0;
   }
 
+  get maskOrigin(): number {
+    return this.search?.maskOrigin ?? 0;
+  }
+
   viewportMaskBytes(): Uint8Array | null {
     return this.search?.viewportMaskBytes() ?? null;
   }

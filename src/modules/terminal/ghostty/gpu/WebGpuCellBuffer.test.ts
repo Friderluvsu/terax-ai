@@ -4,6 +4,7 @@ import {
   MAX_WEBGPU_SURFACE_CELLS,
   nextWebGpuCellCapacity,
   packSearchMask,
+  placeSearchMask,
 } from "./WebGpuCellBuffer";
 
 describe("WebGPU cell buffer capacity", () => {
@@ -36,5 +37,22 @@ describe("search mask packing", () => {
     expect(packSearchMask(new Uint8Array(0), new Uint8Array(0))).toHaveLength(
       4,
     );
+  });
+});
+
+describe("placeSearchMask", () => {
+  const mask = Uint8Array.of(1, 0, 0, 2);
+
+  it("uses the mask as it is when it covers the grid", () => {
+    expect(placeSearchMask(mask, 2, 2, 0)).toBe(mask);
+  });
+
+  it("keeps highlights on their lines in a taller or shifted grid", () => {
+    expect([...placeSearchMask(mask, 2, 4, 1)]).toEqual([
+      0, 0, 1, 0, 0, 2, 0, 0,
+    ]);
+    expect([...placeSearchMask(mask, 2, 2, -1)]).toEqual([0, 2, 0, 0]);
+    expect([...placeSearchMask(mask, 2, 2, 1)]).toEqual([0, 0, 1, 0]);
+    expect([...placeSearchMask(mask, 2, 2, 5)]).toEqual([0, 0, 0, 0]);
   });
 });

@@ -149,7 +149,8 @@ export const SearchInline = forwardRef<SearchInlineHandle, Props>(
               ref={setInputRef}
               value={q}
               placeholder={placeholder}
-              className="h-7 w-full bg-muted/80 pr-7 pl-7 text-[13px]! placeholder:text-muted-foreground/70 focus-visible:ring-0"
+              aria-label={baseLabel}
+              className="h-7 w-full bg-muted/80 pr-7 pl-7 text-[13px]! placeholder:text-muted-foreground focus-visible:ring-0"
               onChange={(e) => {
                 const next = e.target.value;
                 setQ(next);
@@ -196,8 +197,9 @@ export const SearchInline = forwardRef<SearchInlineHandle, Props>(
               className="size-7 shrink-0 rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
               onClick={focus}
               title={tooltipTitle}
+              aria-label={tooltipTitle}
             >
-              <HugeiconsIcon icon={Search01Icon} size={15} strokeWidth={1.75} />
+              <HugeiconsIcon icon={Search01Icon} size={16} strokeWidth={1.75} />
             </Button>
           </div>
         )}

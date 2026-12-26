@@ -26,7 +26,15 @@ import {
   TerminalIcon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type ComponentProps,
+  memo,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { COMMAND_GROUPS } from "./commands";
 import { useCommandHistory } from "./hooks/useCommandHistory";
 import {
@@ -68,6 +76,22 @@ const SHORTCUTS_BY_ID = new Map(SHORTCUTS.map((s) => [s.id, s]));
 const THEME_PREVIEW_DELAY_MS = 140;
 const FILE_RESULT_LIMIT = 50;
 const RECENT_DISPLAY_LIMIT = 12;
+
+/** Closing resets the query and drops the items; keep the last open view so the
+ *  exit animation does not collapse into the empty state. */
+function PaletteDialog({
+  open,
+  children,
+  ...props
+}: ComponentProps<typeof CommandDialog>) {
+  const lastOpen = useRef(children);
+  if (open) lastOpen.current = children;
+  return (
+    <CommandDialog open={open} {...props}>
+      {lastOpen.current}
+    </CommandDialog>
+  );
+}
 
 export function CommandPalette({
   open,
@@ -294,7 +318,7 @@ export function CommandPalette({
   const showFiles = !inThemes && parsed.mode === "files";
 
   return (
-    <CommandDialog
+    <PaletteDialog
       open={open}
       onOpenChange={handleOpenChange}
       title="Command Palette"
@@ -481,7 +505,7 @@ export function CommandPalette({
         </ScrollArea>
         {showFiles ? <FilesFooter /> : null}
       </Command>
-    </CommandDialog>
+    </PaletteDialog>
   );
 }
 

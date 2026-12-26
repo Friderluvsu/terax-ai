@@ -78,7 +78,7 @@ function TodoRow({ todo }: { todo: Todo }) {
         className={cn(
           "min-w-0 flex-1",
           todo.status === "completed"
-            ? "text-muted-foreground/60 line-through"
+            ? "text-muted-foreground line-through"
             : isInProgress
               ? "text-foreground"
               : "text-muted-foreground",

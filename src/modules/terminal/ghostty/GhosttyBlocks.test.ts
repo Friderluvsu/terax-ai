@@ -125,6 +125,19 @@ describe.each(["ghostty-vt", "ghostty-vt-scalar"])(
       }
     });
 
+    it("moves chrome with a view that is still gliding", () => {
+      const { blocks, write, dispose } = create();
+      try {
+        write("$ \x1b]133;B\x07\x1b]133;C;ls\x07one\r\n\x1b]133;D;0\x07");
+        const [still] = blocks.visibleBlocks(20).blocks;
+        const [gliding] = blocks.visibleBlocks(20, -0.5).blocks;
+        expect(gliding.top).toBe(still.top + 10);
+        expect(gliding.bottom).toBe(still.bottom + 10);
+      } finally {
+        dispose();
+      }
+    });
+
     it("keeps the output of a command ended by the next prompt instead of closing it empty", () => {
       const { blocks, write, dispose } = create();
       try {

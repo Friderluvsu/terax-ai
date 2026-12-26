@@ -53,7 +53,7 @@ export function TabSwitcherHud({
                 {labelFor(t, dynamicTitleOf(t, titles))}
               </span>
               {subtitle && (
-                <span className="shrink-0 truncate text-[10px] text-muted-foreground/55">
+                <span className="shrink-0 truncate text-[10.5px] text-muted-foreground">
                   {subtitle}
                 </span>
               )}

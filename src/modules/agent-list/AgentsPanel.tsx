@@ -185,12 +185,12 @@ export function AgentsView({
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex h-9 shrink-0 items-center gap-2 pl-3 pr-1.5">
-        <span className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-muted-foreground/85">
+      <div className="flex h-8 shrink-0 items-center gap-2 border-b border-border/60 pr-2 pl-3.5">
+        <span className="text-xs font-medium text-foreground/80">
           Agents
         </span>
         {rows.length > 0 ? (
-          <span className="text-[11px] tabular-nums text-muted-foreground/60">
+          <span className="text-[11px] tabular-nums text-muted-foreground">
             {rows.length}
           </span>
         ) : null}
@@ -198,7 +198,7 @@ export function AgentsView({
           type="button"
           onClick={onToggleSort}
           title="Switch between status and space grouping"
-          className="ml-auto h-6 cursor-pointer rounded-md px-1.5 text-[11px] text-muted-foreground outline-none transition-colors hover:bg-foreground/[0.06] hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary/40"
+          className="ml-auto h-6 cursor-pointer rounded-md px-1.5 text-[11px] text-muted-foreground outline-none transition-colors hover:bg-foreground/[0.06] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
         >
           {sort === "priority" ? "By status" : "By space"}
         </button>
@@ -265,7 +265,7 @@ function Group({
         type="button"
         onClick={onToggle}
         aria-expanded={!folded}
-        className="flex h-6 w-full cursor-pointer items-center gap-1 rounded-md px-1.5 text-[11px] font-medium text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary/40"
+        className="flex h-6 w-full cursor-pointer items-center gap-1 rounded-md px-1.5 text-[11px] font-medium text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
       >
         <HugeiconsIcon
           icon={folded ? ArrowRight01Icon : ArrowDown01Icon}
@@ -274,7 +274,7 @@ function Group({
           className="shrink-0"
         />
         <span className="truncate">{group.label}</span>
-        <span className="tabular-nums text-muted-foreground/60">
+        <span className="tabular-nums text-muted-foreground">
           {group.rows.length}
         </span>
         {folded ? (
@@ -337,7 +337,7 @@ function SubagentRow({
       type="button"
       onClick={onClick}
       title={`${sub.type}: open the sub-agents beside its agent`}
-      className="flex h-[26px] w-full cursor-pointer items-center rounded-md pr-2 pl-[15px] text-left text-[12px] outline-none transition-colors hover:bg-foreground/[0.045] focus-visible:ring-2 focus-visible:ring-primary/40"
+      className="flex h-[26px] w-full cursor-pointer items-center rounded-md pr-2 pl-[15px] text-left text-[12px] outline-none transition-colors hover:bg-foreground/[0.045] focus-visible:ring-2 focus-visible:ring-ring"
     >
       {/* The tree line: a rounded elbow into this row, continuing below unless it is the last. */}
       <span
@@ -350,7 +350,7 @@ function SubagentRow({
         )}
       </span>
       <span className="min-w-0 truncate text-muted-foreground">{sub.type}</span>
-      <span className="ml-auto shrink-0 pl-1 text-[10.5px] tabular-nums text-muted-foreground/60">
+      <span className="ml-auto shrink-0 pl-1 text-[10.5px] tabular-nums text-muted-foreground">
         {shortAge(Math.max(0, now - sub.since))}
       </span>
       <span className="flex size-4 shrink-0 items-center justify-center">
@@ -376,7 +376,7 @@ function HoverButton({
       aria-label={label}
       title={label}
       onClick={onClick}
-      className="relative z-10 flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-[5px] text-muted-foreground outline-none transition-colors hover:bg-foreground/[0.08] hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary/40"
+      className="relative z-10 flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-[5px] text-muted-foreground outline-none transition-colors hover:bg-foreground/[0.08] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
     >
       {children}
     </button>
@@ -428,7 +428,7 @@ function Row({
         aria-current={row.current || undefined}
         aria-label={`${row.title}, ${label}`}
         title={label}
-        className="absolute inset-0 cursor-pointer rounded-md outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+        className="absolute inset-0 cursor-pointer rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring"
       />
       <AgentIcon agent={row.agent} size={14} className="shrink-0" />
       <span
@@ -444,7 +444,7 @@ function Row({
         {row.title}
       </span>
       {showSpace ? (
-        <span className="min-w-0 shrink-[2] truncate text-[11px] text-muted-foreground/60">
+        <span className="min-w-0 shrink-[2] truncate text-[11px] text-muted-foreground">
           {row.spaceName}
         </span>
       ) : null}
@@ -465,7 +465,7 @@ function Row({
       ) : null}
       <span
         className={cn(
-          "ml-auto shrink-0 pl-1 text-[10.5px] tabular-nums text-muted-foreground/60",
+          "ml-auto shrink-0 pl-1 text-[10.5px] tabular-nums text-muted-foreground",
           actions && leafId !== null && "group-hover/agent-row:hidden",
         )}
       >

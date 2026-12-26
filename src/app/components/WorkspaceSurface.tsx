@@ -1,4 +1,5 @@
-import { type ComponentProps, lazy, Suspense } from "react";
+import { type ComponentProps, lazy, Suspense, useRef } from "react";
+import { useTabSwitchMotion } from "./useTabSwitchMotion";
 import { cn } from "@/lib/utils";
 import { AiDiffStack, EditorStack, GitDiffStack } from "@/modules/editor";
 import { GitHistoryStack } from "@/modules/git-history";
@@ -46,6 +47,7 @@ type Props = {
 };
 
 const LAYER = "absolute inset-0";
+const HIDDEN = "invisible pointer-events-none";
 
 /**
  * Stacks every tab-kind surface absolutely on top of each other and toggles
@@ -92,14 +94,16 @@ export function WorkspaceSurface({
   const isGitDiffTab = kind === "git-diff" || kind === "git-commit-file";
   const isGitHistoryTab = kind === "git-history";
 
+  const surfaceRef = useRef<HTMLDivElement>(null);
+  useTabSwitchMotion(surfaceRef, tabs, activeId);
+
   return (
-    <div className="relative h-full min-h-0">
+    <div ref={surfaceRef} className="relative h-full min-h-0">
       <div
         className={cn(
           LAYER,
-          // Framed panes sit on the darker canvas colour with an even margin, like
-          // their gaps. Painting it here, below the terminal canvas, is safe.
-          paneFrames ? "bg-[var(--pane-canvas)] p-2" : "px-3 pt-2 pb-2",
+          // Framed panes bring their own margin, per tab (TerminalStack).
+          !paneFrames && "px-3 pt-2 pb-2",
           !isTerminalTab && "invisible pointer-events-none",
         )}
         aria-hidden={!isTerminalTab}
@@ -116,7 +120,7 @@ export function WorkspaceSurface({
         />
       </div>
       <div
-        className={cn(LAYER, !isEditorTab && "invisible pointer-events-none")}
+        className={cn(LAYER, isEditorTab ? undefined : HIDDEN)}
         aria-hidden={!isEditorTab}
       >
         <EditorStack
@@ -133,7 +137,7 @@ export function WorkspaceSurface({
         />
       </div>
       <div
-        className={cn(LAYER, !isPreviewTab && "invisible pointer-events-none")}
+        className={cn(LAYER, isPreviewTab ? undefined : HIDDEN)}
         aria-hidden={!isPreviewTab}
       >
         <PreviewStack
@@ -144,7 +148,7 @@ export function WorkspaceSurface({
         />
       </div>
       <div
-        className={cn(LAYER, !isMarkdownTab && "invisible pointer-events-none")}
+        className={cn(LAYER, isMarkdownTab ? undefined : HIDDEN)}
         aria-hidden={!isMarkdownTab}
       >
         <MarkdownStack
@@ -155,7 +159,7 @@ export function WorkspaceSurface({
         />
       </div>
       <div
-        className={cn(LAYER, !isAiDiffTab && "invisible pointer-events-none")}
+        className={cn(LAYER, isAiDiffTab ? undefined : HIDDEN)}
         aria-hidden={!isAiDiffTab}
       >
         <AiDiffStack
@@ -166,16 +170,13 @@ export function WorkspaceSurface({
         />
       </div>
       <div
-        className={cn(LAYER, !isGitDiffTab && "invisible pointer-events-none")}
+        className={cn(LAYER, isGitDiffTab ? undefined : HIDDEN)}
         aria-hidden={!isGitDiffTab}
       >
         <GitDiffStack tabs={tabs} activeId={activeId} />
       </div>
       <div
-        className={cn(
-          LAYER,
-          !isGitHistoryTab && "invisible pointer-events-none",
-        )}
+        className={cn(LAYER, isGitHistoryTab ? undefined : HIDDEN)}
         aria-hidden={!isGitHistoryTab}
       >
         <GitHistoryStack
@@ -186,7 +187,8 @@ export function WorkspaceSurface({
         />
       </div>
       {activeTab?.kind === "settings" && (
-        <div className={LAYER}>
+        // Opaque while the chunk loads: the hidden terminal's canvas is below.
+        <div className={cn(LAYER, "bg-background")}>
           <Suspense fallback={null}>
             <EmbeddedSettings
               section={activeTab.section}

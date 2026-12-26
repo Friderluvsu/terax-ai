@@ -220,10 +220,11 @@ export class GhosttyBlocks {
     };
   }
 
-  visibleBlocks(cellHeight: number): VisibleBlocks {
+  /** `lag`: rows, with a fraction, the drawn view is away from the model's. */
+  visibleBlocks(cellHeight: number, lag = 0): VisibleBlocks {
     if (this.mode === "alt" || this.mode === "plain" || cellHeight <= 0)
       return { blocks: [], sticky: null, generation: this.clearGeneration };
-    const viewport = this.model.viewportOriginLine();
+    const viewport = this.model.viewportOriginLine() + lag;
     const blocks: PositionedBlock[] = [];
     let sticky: PositionedBlock | null = null;
     let low = 0;

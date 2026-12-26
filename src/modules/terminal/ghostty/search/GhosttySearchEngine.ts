@@ -27,6 +27,7 @@ export class GhosttySearchEngine implements TerminalSearchController {
   private scratchMask: Uint8Array = new Uint8Array(0);
   private maskCells = 0;
   private maskRevisionValue = 0;
+  private maskOriginValue = 0;
   private pendingDirection: Direction | null = null;
   private scheduledStep: number | null = null;
   private disposed = false;
@@ -91,6 +92,14 @@ export class GhosttySearchEngine implements TerminalSearchController {
   /** Increments only when the set of highlighted cells actually changes. */
   get maskRevision(): number {
     return this.maskRevisionValue;
+  }
+
+  /**
+   * The line the mask's first row stands for. Matches are looked up after the
+   * view has scrolled, so for a frame it can differ from the viewport's.
+   */
+  get maskOrigin(): number {
+    return this.maskOriginValue;
   }
 
   /**
@@ -176,6 +185,7 @@ export class GhosttySearchEngine implements TerminalSearchController {
     } else {
       this.scratchMask.fill(0);
     }
+    this.maskOriginValue = this.model.viewportOriginLine?.() ?? 0;
     let cells = 0;
     for (const match of this.model.searchViewportMatches()) {
       if (match.row < 0 || match.row >= this.model.rows) continue;

@@ -110,7 +110,7 @@ describe("vibrancy application", () => {
     expect(backdrop[1][1]).toEqual({ enabled: true, dark: false, background: undefined });
   });
 
-  it("keeps an existing NSVisualEffectView across a dark-mode flip", async () => {
+  it("retints NSVisualEffectView on a dark-mode flip", async () => {
     fakeDocument();
     core.invoke.mockResolvedValue("vibrancy");
     const vibrancy = await loadModule();
@@ -121,7 +121,8 @@ describe("vibrancy application", () => {
     const backdrop = core.invoke.mock.calls.filter(
       (c) => c[0] === "window_set_backdrop",
     );
-    expect(backdrop).toHaveLength(1);
+    expect(backdrop).toHaveLength(2);
+    expect(backdrop[1][1]).toMatchObject({ enabled: true, dark: false });
   });
 
   it("paints opaque and disables natively when the platform reports none", async () => {

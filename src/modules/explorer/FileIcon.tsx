@@ -1,5 +1,11 @@
 import { cn } from "@/lib/utils";
-import { type ImgHTMLAttributes, useState, useSyncExternalStore } from "react";
+import {
+  type ImgHTMLAttributes,
+  useEffect,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import { iconReady, warmIcon } from "./lib/iconReady";
 import {
   peekFileIconUrl,
   peekFolderIconUrl,
@@ -10,19 +16,38 @@ type IconImgProps = Omit<ImgHTMLAttributes<HTMLImageElement>, "src" | "alt">;
 
 const serverSnapshot = () => "";
 
+/** The icon to paint: the one asked for once it has loaded, until then the one before. */
+function useLoadedIcon(url: string): string {
+  const [shown, setShown] = useState(() => (iconReady(url) ? url : ""));
+  const loaded = iconReady(url);
+  useEffect(() => {
+    if (!url) return;
+    let current = true;
+    void warmIcon(url).then(() => {
+      if (current) setShown(url);
+    });
+    return () => {
+      current = false;
+    };
+  }, [url]);
+  return loaded ? url : shown;
+}
+
 /**
- * Renders an icon URL, or - while the lazily loaded icon set is still on its
- * way - an empty slot with the exact same box, so nothing shifts when it lands.
- * A slot that was blank at mount fades the icon in instead of popping it.
+ * Renders an icon URL, or - while the lazily loaded icon set or the icon itself
+ * is still on its way - an empty slot with the exact same box, so nothing shifts
+ * when it lands. A slot that was blank at mount fades the icon in instead of
+ * popping it.
  */
 function IconSlot({
-  url,
+  url: wanted,
   className,
   width,
   height,
   onError,
   ...rest
 }: IconImgProps & { url: string }) {
+  const url = useLoadedIcon(wanted);
   const [arrivedLate] = useState(url === "");
   if (!url) {
     return (
@@ -87,5 +112,9 @@ export function FolderIcon({
     () => peekFolderIconUrl(name, expanded),
     serverSnapshot,
   );
+  useEffect(() => {
+    // The other state is one click away.
+    void warmIcon(peekFolderIconUrl(name, !expanded));
+  }, [name, expanded]);
   return <IconSlot {...props} url={url} />;
 }

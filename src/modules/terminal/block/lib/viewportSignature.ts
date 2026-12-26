@@ -14,7 +14,7 @@ export type BlockViewportSignature = {
   mode: BlockMode;
   /** `GhosttyBlocks.revision`: block set and metadata. */
   revision: number;
-  /** First buffer line of the viewport. */
+  /** First buffer line of the viewport as drawn; a fraction while it glides. */
   origin: number;
   /** Scrollback length. */
   history: number;

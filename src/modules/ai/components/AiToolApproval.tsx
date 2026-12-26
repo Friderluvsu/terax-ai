@@ -49,7 +49,7 @@ function AiToolApprovalImpl({ part, toolName, onRespond }: Props) {
         <span className="text-[12px] font-medium text-foreground">
           {label}
         </span>
-        <span className="ml-auto text-[10px] text-muted-foreground">
+        <span className="ml-auto text-[10.5px] text-muted-foreground">
           needs approval
         </span>
       </div>
@@ -129,7 +129,7 @@ function PreviewBlock({
     return (
       <div className="space-y-0.5 font-mono text-[11px]">
         <div className="text-muted-foreground">{String(input.path ?? "")}</div>
-        <div className="text-[10.5px] text-muted-foreground/80">
+        <div className="text-[10.5px] text-muted-foreground">
           {lines} line{lines === 1 ? "" : "s"} · review in the diff tab
         </div>
       </div>
@@ -146,7 +146,7 @@ function PreviewBlock({
           {String(input.path ?? "")}
           {input.replace_all ? " · replace all" : ""}
         </div>
-        <div className="text-[10.5px] text-muted-foreground/80">
+        <div className="text-[10.5px] text-muted-foreground">
           −{removed} / +{added} line{added === 1 && removed === 1 ? "" : "s"} ·
           review in the diff tab
         </div>
@@ -160,7 +160,7 @@ function PreviewBlock({
     return (
       <div className="space-y-0.5 font-mono text-[11px]">
         <div className="text-muted-foreground">{String(input.path ?? "")}</div>
-        <div className="text-[10.5px] text-muted-foreground/80">
+        <div className="text-[10.5px] text-muted-foreground">
           {edits.length} edit{edits.length === 1 ? "" : "s"} · review in the
           diff tab
         </div>

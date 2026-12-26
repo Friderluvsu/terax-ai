@@ -136,7 +136,7 @@
 
 @layer base {
   * {
-    @apply border-border outline-ring/50;
+    @apply border-border outline-ring;
     }
   body {
     @apply bg-background text-foreground;
@@ -148,6 +148,14 @@
     }
   html {
     @apply font-sans;
+    }
+  /* Controls ease between states. In the base layer, so any transition utility
+   * on the element wins. Menu rows are left out: they follow the arrow keys. */
+  button, a, input, textarea {
+    transition: color var(--dur-hover) var(--ease-soft),
+      background-color var(--dur-hover) var(--ease-soft),
+      border-color var(--dur-hover) var(--ease-soft),
+      opacity var(--dur-hover) var(--ease-soft);
     }
 }
 
@@ -469,6 +477,7 @@ html *::-webkit-scrollbar {
 
 /* Motion tokens. Reduced-motion zeroes the durations as a global snap. */
 :root {
+  --dur-hover: 120ms;
   --dur-fast: 160ms;
   --dur-base: 240ms;
   --dur-slow: 320ms;
@@ -540,6 +549,60 @@ html *::-webkit-scrollbar {
 }
 .terax-panel-in {
   animation: terax-panel-in var(--dur-slow) var(--ease-premium);
+}
+
+/* A tab's surface appearing: opacity only and brief, since tabs change often. */
+@keyframes terax-surface-in {
+  from {
+    opacity: 0;
+  }
+}
+.terax-surface-in {
+  animation: terax-surface-in var(--dur-hover) ease-out;
+}
+
+/* A terminal appearing. Its text is on a canvas behind the DOM, so instead of
+ * fading it, a sheet in the terminal's colour above it fades away: no resize,
+ * no reflow. The two names are the same animation: swapping them replays it. */
+@keyframes terax-unveil {
+  from {
+    opacity: 1;
+  }
+}
+@keyframes terax-unveil-zoom {
+  from {
+    opacity: 1;
+  }
+}
+.terax-unveil::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  border-radius: inherit;
+  background: var(--terminal-background, var(--background));
+  opacity: 0;
+  pointer-events: none;
+  animation: terax-unveil var(--dur-fast) ease-out;
+}
+.terax-unveil[data-zoomed]::after {
+  animation-name: terax-unveil-zoom;
+}
+
+/* A view swapped inside its surface, such as a settings section. */
+@keyframes terax-view-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+.terax-view-in {
+  animation: terax-view-in var(--dur-base) ease-out;
+}
+
+/* The sidebar opening or closing; see modules/sidebar/slideSidebar. */
+[data-sliding] > [data-panel] {
+  transition: flex-grow var(--dur-base) var(--ease-soft);
 }
 
 @keyframes terax-tab-in {
@@ -729,8 +792,24 @@ html[data-window-inactive] .terax-pane-flash {
   animation-play-state: running !important;
 }
 
+/* Entrances are short and finite too. Paused on their first frame they would
+ * leave what they reveal invisible until the window is focused again. */
+html[data-window-inactive]
+  :is(
+    .terax-surface-in,
+    .terax-view-in,
+    .terax-panel-in,
+    .terax-tab-in,
+    .terax-pill-in,
+    .terax-icon-in
+  ),
+html[data-window-inactive] .terax-unveil::after {
+  animation-play-state: running !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   :root {
+    --dur-hover: 0.01ms;
     --dur-fast: 0.01ms;
     --dur-base: 0.01ms;
     --dur-slow: 0.01ms;

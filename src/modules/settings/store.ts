@@ -31,6 +31,10 @@ import {
 } from "@/modules/terminal/ghostty/input/terminalWheel";
 import { emit, listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { LazyStore } from "@tauri-apps/plugin-store";
+import {
+  LEGACY_MOBILE_CONFIG_KEY,
+  legacyMobileEntries,
+} from "./legacyMobilePrefs";
 
 export type ThemePref = "system" | "light" | "dark";
 
@@ -197,6 +201,10 @@ export type Preferences = {
   paneGap: PaneGap;
   terminalScreenReader: boolean;
   terminalCursorBlink: boolean;
+  /** Terminal text fades in as it is printed and out as it is erased. */
+  terminalTextAnimation: boolean;
+  /** Scrolling through terminal history glides instead of moving by whole lines. */
+  terminalSmoothScroll: boolean;
   terminalCursorStyle: TerminalCursorStyle;
   terminalFontFamily: string;
   terminalFontWeight: string;
@@ -317,6 +325,8 @@ const KEY_PANE_FRAMES = "paneFrames";
 const KEY_PANE_GAP = "paneGap";
 const KEY_TERMINAL_SCREEN_READER = "terminalScreenReader";
 const KEY_TERMINAL_CURSOR_BLINK = "terminalCursorBlink";
+const KEY_TERMINAL_TEXT_ANIMATION = "terminalTextAnimation";
+const KEY_TERMINAL_SMOOTH_SCROLL = "terminalSmoothScroll";
 const KEY_TERMINAL_CURSOR_STYLE = "terminalCursorStyle";
 const KEY_TERMINAL_FONT_FAMILY = "terminalFontFamily";
 const KEY_TERMINAL_FONT_WEIGHT = "terminalFontWeight";
@@ -326,6 +336,7 @@ const KEY_TERMINAL_FONT_SIZE = "terminalFontSize";
 const KEY_TERMINAL_SCROLLBACK = "terminalScrollback";
 const KEY_TERMINAL_SCROLL_SPEED = "terminalScrollSpeed";
 const KEY_TERMINAL_MAC_OPTION_AS_ALT = "terminalMacOptionAsAlt";
+const LEGACY_KEY_TERMINAL_OPTION_AS_META = "terminalOptionAsMeta";
 const KEY_CONFIRM_CLOSE_RUNNING_TERMINAL = "confirmCloseRunningTerminal";
 const KEY_LAST_WSL_DISTRO = "lastWslDistro";
 const KEY_ZOOM_LEVEL = "zoomLevel";
@@ -433,6 +444,8 @@ export const DEFAULT_PREFERENCES: Preferences = {
   paneGap: "8",
   terminalScreenReader: false,
   terminalCursorBlink: false,
+  terminalTextAnimation: true,
+  terminalSmoothScroll: true,
   terminalCursorStyle: "bar",
   terminalFontFamily: "",
   terminalFontWeight: "normal",
@@ -481,11 +494,31 @@ async function writePref<T>(key: string, value: T): Promise<void> {
   await emit(PREFS_CHANGED_EVENT, { key, value });
 }
 
+/** Runs once: it always stores the transport, whose absence is the trigger. The
+ *  old entry stays so an older build sharing this profile keeps working. */
+async function adoptLegacyMobilePrefs(
+  map: Map<string, unknown>,
+): Promise<void> {
+  if (map.has(KEY_MOBILE_TRANSPORT)) return;
+  try {
+    const entries = legacyMobileEntries(
+      localStorage.getItem(LEGACY_MOBILE_CONFIG_KEY),
+    ).filter(([key]) => !map.has(key));
+    if (entries.length === 0) return;
+    for (const [key, value] of entries) map.set(key, value);
+    for (const [key, value] of entries) await store.set(key, value);
+    await store.save();
+  } catch (error) {
+    console.warn("[terax] could not carry over phone settings:", error);
+  }
+}
+
 export async function loadPreferences(): Promise<Preferences> {
   // Single IPC roundtrip — fetching keys individually fans out to one
   // `plugin:store|get` per setting and is the dominant boot cost.
   const entries = await store.entries();
   const map = new Map<string, unknown>(entries);
+  await adoptLegacyMobilePrefs(map);
   const get = <T>(k: string): T | undefined => map.get(k) as T | undefined;
   return {
     theme: get<ThemePref>(KEY_THEME) ?? DEFAULT_PREFERENCES.theme,
@@ -635,6 +668,12 @@ export async function loadPreferences(): Promise<Preferences> {
     terminalCursorBlink:
       get<boolean>(KEY_TERMINAL_CURSOR_BLINK) ??
       DEFAULT_PREFERENCES.terminalCursorBlink,
+    terminalTextAnimation:
+      get<boolean>(KEY_TERMINAL_TEXT_ANIMATION) ??
+      DEFAULT_PREFERENCES.terminalTextAnimation,
+    terminalSmoothScroll:
+      get<boolean>(KEY_TERMINAL_SMOOTH_SCROLL) ??
+      DEFAULT_PREFERENCES.terminalSmoothScroll,
     terminalCursorStyle: coerceTerminalCursorStyle(
       get<unknown>(KEY_TERMINAL_CURSOR_STYLE),
     ),
@@ -661,7 +700,8 @@ export async function loadPreferences(): Promise<Preferences> {
       get<number>(KEY_TERMINAL_SCROLL_SPEED),
     ),
     terminalMacOptionAsAlt: coerceMacOptionAsAlt(
-      get<unknown>(KEY_TERMINAL_MAC_OPTION_AS_ALT),
+      get<unknown>(KEY_TERMINAL_MAC_OPTION_AS_ALT) ??
+        get<unknown>(LEGACY_KEY_TERMINAL_OPTION_AS_META),
     ),
     confirmCloseRunningTerminal:
       get<boolean>(KEY_CONFIRM_CLOSE_RUNNING_TERMINAL) ??
@@ -1071,6 +1111,14 @@ export async function setTerminalCursorBlink(value: boolean): Promise<void> {
   await writePref(KEY_TERMINAL_CURSOR_BLINK, value);
 }
 
+export async function setTerminalSmoothScroll(value: boolean): Promise<void> {
+  await writePref(KEY_TERMINAL_SMOOTH_SCROLL, value);
+}
+
+export async function setTerminalTextAnimation(value: boolean): Promise<void> {
+  await writePref(KEY_TERMINAL_TEXT_ANIMATION, value);
+}
+
 export function coerceTerminalCursorStyle(value: unknown): TerminalCursorStyle {
   return value === "bar" || value === "block" || value === "underline"
     ? value
@@ -1342,6 +1390,8 @@ export async function onPreferencesChange(
     [KEY_PANE_GAP]: "paneGap",
     [KEY_TERMINAL_SCREEN_READER]: "terminalScreenReader",
     [KEY_TERMINAL_CURSOR_BLINK]: "terminalCursorBlink",
+    [KEY_TERMINAL_TEXT_ANIMATION]: "terminalTextAnimation",
+    [KEY_TERMINAL_SMOOTH_SCROLL]: "terminalSmoothScroll",
     [KEY_TERMINAL_CURSOR_STYLE]: "terminalCursorStyle",
     [KEY_TERMINAL_FONT_FAMILY]: "terminalFontFamily",
     [KEY_TERMINAL_FONT_WEIGHT]: "terminalFontWeight",

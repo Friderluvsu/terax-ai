@@ -31,9 +31,9 @@ type Props = {
   sshHost?: string | null;
   onReconnectSsh?: (host: string) => void;
   onOpenMini: () => void;
-  /** Opens the panel, or Settings > Models when no API key is loaded. */
+  /** Opens the AI panel. */
   onOpenAi: () => void;
-  /** Only rendered when the AI panel is open and a key is loaded. */
+  /** Without a key or local model the bar shows no AI controls. */
   hasComposer: boolean;
   privateActive: boolean;
 };
@@ -55,7 +55,7 @@ export function StatusBar({
   const panelOpen = useChatStore((s) => s.panelOpen);
 
   return (
-    <footer className="flex h-8 shrink-0 items-center justify-between gap-3 pl-3 pr-4 text-[11px]">
+    <footer className="flex h-8 shrink-0 items-center justify-between gap-3 px-3 text-[11px]">
       <div className="flex min-w-0 flex-1 items-center gap-2">
         <WorkspaceEnvSelector onSelect={onWorkspaceChange} />
         {sshHost && onReconnectSsh ? (
@@ -93,7 +93,7 @@ export function StatusBar({
       <div className="flex shrink-0 items-center gap-1.5">
         <OrchestraPill />
         <AgentStatusPill onClick={onOpenMini} />
-        {panelOpen && hasComposer ? (
+        {!hasComposer ? null : panelOpen ? (
           <AiStatusBarControls />
         ) : (
           <AiOpenButton onOpen={onOpenAi} />

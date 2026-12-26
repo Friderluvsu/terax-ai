@@ -29,6 +29,7 @@ import { TerminalSelectionController } from "../selection/TerminalSelectionContr
 import { DevicePixelRatioMonitor } from "./DevicePixelRatioMonitor";
 import { TerminalGlyphMap, type RasterBudget } from "./GlyphMap";
 import { type DeviceRect, deviceRectsEqual } from "./PaneRects";
+import { type ScrolledGrid, SmoothScroll } from "./SmoothScroll";
 import { ScreenUniform, type ScreenUniformState } from "./ScreenUniform";
 import { SCREEN_UNIFORM_BYTES } from "./shaders";
 import {
@@ -62,6 +63,7 @@ import {
   MAX_WEBGPU_SURFACE_CELLS,
   nextWebGpuCellCapacity,
   packSearchMask,
+  placeSearchMask,
 } from "./WebGpuCellBuffer";
 import {
   createRasterBudget,
@@ -88,6 +90,9 @@ export type WebGpuTerminalSurfaceOptions = {
   readonly onError: (error: Error) => void;
   readonly onFirstFrame?: () => void;
   readonly onFrame?: () => void;
+  readonly smoothScroll?: () => boolean;
+  /** Every consumed frame, while its borrowed cells are valid. */
+  readonly onCells?: (frame: GhosttyGpuFrame) => void;
   readonly onRequestFocus?: () => void;
   readonly onOpenLink?: (link: TerminalLinkHit) => void;
   readonly onCellClick?: (
@@ -159,6 +164,8 @@ export class WebGpuTerminalSurface
   private cellsBuffer: GPUBuffer | null = null;
   private glyphMapBuffer: GPUBuffer | null = null;
   private searchBuffer: GPUBuffer | null = null;
+  private maskOffset = 0;
+  private maskRows = 0;
   private bindGroup: GPUBindGroup | null = null;
   private bindGroupDirty = true;
   private readonly screen = new ScreenUniform();
@@ -202,6 +209,11 @@ export class WebGpuTerminalSurface
   private revealed = false;
   /** A frame was prepared and its bind group is ready, so the window canvas can draw the pane. */
   private hasFrame = false;
+  /** Null while scrolling is not animated, which keeps no copy of the cells. */
+  private scroll: SmoothScroll | null = null;
+  private scrolledBack = false;
+  /** The tall grid of a scroll in progress; the buffer holds it instead of the viewport. */
+  private tall: ScrolledGrid | null = null;
   /** Glyph instances of the last prepared frame. */
   private drawCells = 0;
   /** What the uniform last held, kept to repack it when only the pane's rectangle moves. */
@@ -460,8 +472,13 @@ export class WebGpuTerminalSurface
   }
 
   /** CSS-pixel cell size (device cell / ratio); hit-testing and overlays use it. */
-  cellSize(): { readonly width: number; readonly height: number } {
-    return { width: this.metrics.cellWidth, height: this.metrics.cellHeight };
+  cellSize(): {
+    readonly width: number;
+    readonly height: number;
+    readonly baseline?: number;
+  } {
+    const { cellWidth, cellHeight, baseline } = this.metrics;
+    return { width: cellWidth, height: cellHeight, baseline };
   }
 
   /**
@@ -470,7 +487,13 @@ export class WebGpuTerminalSurface
    * cell that is drawn under it.
    */
   gridShiftY(): number {
-    return (this.lastScreenState?.shiftY ?? 0) / this.metrics.scale;
+    const above = (this.tall?.above ?? 0) * this.metrics.deviceCellHeight;
+    return ((this.lastScreenState?.shiftY ?? 0) - above) / this.metrics.scale;
+  }
+
+  /** Rows the drawn view is away from the model's while a scroll glides. */
+  scrollLag(): number {
+    return this.tall ? this.tall.offset - this.tall.above : 0;
   }
 
   setCursorEnabled(enabled: boolean): void {
@@ -615,7 +638,9 @@ export class WebGpuTerminalSurface
     const resync = this.needsResync || atlasStale;
     const frame = model.consumeGpuFrame({ resync });
     this.needsResync = false;
-    const expectedCells = frame.rows * frame.cols;
+    const wasTall = this.tall !== null;
+    this.tall = this.glide(frame);
+    const expectedCells = (this.tall?.rows ?? frame.rows) * frame.cols;
     if (expectedCells > MAX_WEBGPU_SURFACE_CELLS) {
       throw new Error(
         `Terminal surface exceeds ${MAX_WEBGPU_SURFACE_CELLS} visible cells`,
@@ -624,7 +649,7 @@ export class WebGpuTerminalSurface
     const bufferReplaced = this.ensureCellCapacity(expectedCells, device);
     const cellsUploaded = this.uploadCells(
       frame,
-      bufferReplaced || resync,
+      bufferReplaced || resync || wasTall,
       device,
     );
     this.blinkingCells = frame.blinkingCells;
@@ -635,6 +660,7 @@ export class WebGpuTerminalSurface
       budget,
       device,
     );
+    this.options.onCells?.(frame);
 
     const cursor = model.cursor();
     const viewportOrigin = model.viewportOriginLine();
@@ -946,6 +972,8 @@ export class WebGpuTerminalSurface
     this.atlasLease = null;
     this.glyphMap = new TerminalGlyphMap();
     this.hasFrame = false;
+    this.scroll = null;
+    this.tall = null;
     this.lastScreenState = null;
     this.cellCapacity = 0;
     this.blinkingCells = 0;
@@ -1131,6 +1159,31 @@ export class WebGpuTerminalSurface
     );
   }
 
+  /** Moves the drawn view toward the scrolled one; draws until it arrives. */
+  private glide(frame: GhosttyGpuFrame): ScrolledGrid | null {
+    if (!this.options.smoothScroll?.()) {
+      this.scroll = null;
+      return null;
+    }
+    const { model } = this.options;
+    const scrolledBack = model.scrollPosition().offset > 0;
+    // Output at the bottom shows at once.
+    const animated =
+      (scrolledBack || this.scrolledBack || this.scroll?.moving === true) &&
+      !this.resizeInteractionActive &&
+      this.heldBounds === null;
+    this.scrolledBack = scrolledBack;
+    this.scroll ??= new SmoothScroll();
+    const tall = this.scroll.next(
+      frame,
+      model.viewportOriginLine(),
+      animated,
+      performance.now(),
+    );
+    if (tall) this.runtime.schedule(this);
+    return tall;
+  }
+
   /** Grows the cell buffer; true if it was replaced (every row must upload). */
   private ensureCellCapacity(cellCount: number, device: GPUDevice): boolean {
     if (cellCount <= this.cellCapacity && this.cellsBuffer) return false;
@@ -1176,6 +1229,16 @@ export class WebGpuTerminalSurface
   ): boolean {
     const buffer = this.cellsBuffer;
     if (!buffer) return false;
+    if (this.tall) {
+      device.queue.writeBuffer(
+        buffer,
+        0,
+        this.tall.cells as Uint8Array<ArrayBuffer>,
+      );
+      this.uploadCount += 1;
+      this.uploadedBytes += this.tall.cells.byteLength;
+      return true;
+    }
     const rowBytes = frame.cols * CELL_RECORD_BYTES;
     const ranges = everything
       ? [{ start: 0, end: frame.rows - 1 }]
@@ -1256,10 +1319,25 @@ export class WebGpuTerminalSurface
 
   /** Uploads the highlight mask only when it changes; frees it when empty. */
   private updateSearchMask(device: GPUDevice): boolean {
+    const { model } = this.options;
+    const rows = this.tall?.rows ?? model.rows;
+    const top = model.viewportOriginLine() - (this.tall?.above ?? 0);
+    const offset = this.search.maskOrigin - top;
     const revision = this.search.maskRevision;
-    if (revision === this.searchRevision) return false;
+    if (
+      revision === this.searchRevision &&
+      offset === this.maskOffset &&
+      rows === this.maskRows
+    )
+      return false;
     this.searchRevision = revision;
-    const mask = this.search.viewportMaskBytes();
+    this.maskOffset = offset;
+    this.maskRows = rows;
+    const viewportMask = this.search.viewportMaskBytes();
+    const mask =
+      viewportMask && (this.tall || offset !== 0)
+        ? placeSearchMask(viewportMask, model.cols, rows, offset)
+        : viewportMask;
     if (!mask) {
       if (!this.searchBuffer) return false;
       this.searchBuffer.destroy();
@@ -1348,9 +1426,11 @@ export class WebGpuTerminalSurface
       this.cursorEnabled && this.cursorVisible && this.nativeCursorVisible;
     const bounds = this.selection.normalizedBounds();
     const theme = this.theme;
+    const above = this.tall?.above ?? 0;
+    const rows = this.tall?.rows ?? frame.rows;
     const state: ScreenUniformState = {
       cols: frame.cols,
-      rows: frame.rows,
+      rows,
       cellWidth: this.metrics.deviceCellWidth,
       cellHeight: this.metrics.deviceCellHeight,
       viewport: this.binding?.rect() ?? {
@@ -1363,14 +1443,18 @@ export class WebGpuTerminalSurface
       textBlinkVisible: this.textBlinkVisible,
       searchActive: this.searchBuffer !== null,
       cursor: showCursor
-        ? cursorRect(cursor, cursor.style, this.metrics)
+        ? cursorRect(
+            { x: cursor.x, y: cursor.y + above },
+            cursor.style,
+            this.metrics,
+          )
         : null,
       cursorColor: theme.cursor,
       cursorBlock: cursor.style === "block",
       cursorText: theme.cursorText,
       background: theme.background,
       selection: bounds
-        ? selectionUniform(bounds, viewportOriginLine, frame.rows)
+        ? selectionUniform(bounds, viewportOriginLine - above, rows)
         : NO_SELECTION,
       selectionColor: theme.selection.color,
       selectionAlpha: theme.selection.alpha,
@@ -1381,7 +1465,9 @@ export class WebGpuTerminalSurface
       ),
       contrast: this.contrast,
     };
-    const shiftY = this.gridShift(state, cursor);
+    const shiftY = this.tall
+      ? this.tall.offset * this.metrics.deviceCellHeight
+      : this.gridShift(state, cursor);
     if (__TERAX_BENCH__ && this.nativeCursorVisible) {
       // The cursor the application asked for, whatever phase its blink is in.
       const rect = cursorRect(cursor, cursor.style, this.metrics);

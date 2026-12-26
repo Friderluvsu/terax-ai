@@ -39,6 +39,7 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import { useEffect, useState } from "react";
 import { LspServersGroup } from "../components/LspServersGroup";
 import { SectionHeader } from "../components/SectionHeader";
+import { SettingGroup } from "../components/SettingGroup";
 import { SettingRow } from "../components/SettingRow";
 
 const AUTO_SAVE_STEP = 100;
@@ -69,14 +70,17 @@ export function EditorSection() {
         description="Editing behavior, saving, and language servers."
       />
 
-      <div className="flex flex-col gap-2">
-        <Label>Appearance</Label>
+      <SettingGroup title="Appearance">
         <SettingRow title="Font size" description="Code editor text size.">
           <Select
             value={String(editorFontSize)}
             onValueChange={(v) => void setEditorFontSize(Number(v))}
           >
-            <SelectTrigger size="sm" className="h-8 w-28 text-[12px]">
+            <SelectTrigger
+              aria-label="Font size"
+              size="sm"
+              className="h-8 w-28 text-[12px]"
+            >
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -92,15 +96,15 @@ export function EditorSection() {
             </SelectContent>
           </Select>
         </SettingRow>
-      </div>
+      </SettingGroup>
 
-      <div className="flex flex-col gap-2">
-        <Label>Editing</Label>
+      <SettingGroup title="Editing">
         <SettingRow
           title="Vim mode"
           description="Enable Vim keybindings in the code editor."
         >
           <Switch
+            aria-label="Vim mode"
             checked={vimMode}
             onCheckedChange={(v) => void setVimMode(v)}
           />
@@ -110,6 +114,7 @@ export function EditorSection() {
           description="Wrap long lines instead of scrolling horizontally."
         >
           <Switch
+            aria-label="Word wrap"
             checked={editorWordWrap}
             onCheckedChange={(v) => void setEditorWordWrap(v)}
           />
@@ -120,15 +125,15 @@ export function EditorSection() {
             onChange={(v) => void setEditorWordWrapColumn(v)}
           />
         )}
-      </div>
+      </SettingGroup>
 
-      <div className="flex flex-col gap-2">
-        <Label>Saving</Label>
+      <SettingGroup title="Saving">
         <SettingRow
           title="Auto save"
           description="Automatically save files after a delay when changes are detected."
         >
           <Switch
+            aria-label="Auto save"
             checked={editorAutoSave}
             onCheckedChange={(v) => void setEditorAutoSave(v)}
           />
@@ -144,6 +149,7 @@ export function EditorSection() {
           description={`Format the file on explicit save (${saveHint} / :w) with the formatter below.`}
         >
           <Switch
+            aria-label="Format on save"
             checked={editorFormatOnSave}
             onCheckedChange={(v) => void setEditorFormatOnSave(v)}
           />
@@ -155,6 +161,7 @@ export function EditorSection() {
               description="Language server formats the buffer before writing; external tools run on the saved file from your PATH."
             >
               <FormatterSelect
+                label="Formatter"
                 value={editorFormatter}
                 onChange={(v) => void setEditorFormatter(v)}
               />
@@ -163,7 +170,7 @@ export function EditorSection() {
             <FormatterOverrides />
           </>
         )}
-      </div>
+      </SettingGroup>
 
       <LspServersGroup />
     </div>
@@ -177,15 +184,17 @@ const FORMATTER_OPTIONS: EditorFormatter[] = [
 ];
 
 function FormatterSelect({
+  label,
   value,
   onChange,
 }: {
+  label: string;
   value: EditorFormatter;
   onChange: (v: EditorFormatter) => void;
 }) {
   return (
     <Select value={value} onValueChange={(v) => onChange(v as EditorFormatter)}>
-      <SelectTrigger className="h-8 w-40 text-[12px]">
+      <SelectTrigger aria-label={label} className="h-8 w-40 text-[12px]">
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
@@ -213,6 +222,7 @@ function CustomFormatCommandInput() {
       description="Runs on the saved file; {file} is replaced with the quoted path (appended when omitted)."
     >
       <Input
+        aria-label="Custom command"
         value={draft}
         placeholder="mytool --fix {file}"
         onChange={(e) => setDraft(e.target.value)}
@@ -257,7 +267,7 @@ function FormatterOverrides() {
       {entries.map(([lang, formatter]) => (
         <div
           key={lang}
-          className="flex items-center justify-end gap-2 rounded-md border border-border/50 bg-muted/20 px-3 py-1.5"
+          className="flex items-center justify-end gap-2 bg-muted/20 px-3.5 py-1.5"
         >
           <Select
             value={lang}
@@ -269,7 +279,10 @@ function FormatterOverrides() {
               update(next);
             }}
           >
-            <SelectTrigger className="h-7 w-44 text-[12px]">
+            <SelectTrigger
+              aria-label="Language"
+              className="h-7 w-44 text-[12px]"
+            >
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -283,6 +296,7 @@ function FormatterOverrides() {
             </SelectContent>
           </Select>
           <FormatterSelect
+            label={`Formatter for ${lang}`}
             value={formatter}
             onChange={(v) => update({ ...byLang, [lang]: v })}
           />
@@ -301,14 +315,6 @@ function FormatterOverrides() {
         </div>
       ))}
     </>
-  );
-}
-
-function Label({ children }: { children: React.ReactNode }) {
-  return (
-    <span className="text-[11px] font-medium tracking-tight text-muted-foreground">
-      {children}
-    </span>
   );
 }
 
@@ -343,6 +349,7 @@ function AutoSaveDelayInput({
     >
       <div className="flex items-center gap-2">
         <Input
+          aria-label="Auto save delay"
           type="number"
           min={AUTO_SAVE_DELAY_MIN}
           max={AUTO_SAVE_DELAY_MAX}
@@ -355,7 +362,7 @@ function AutoSaveDelayInput({
               e.currentTarget.blur();
             }
           }}
-          className="h-8 w-20 rounded-md border border-border bg-background px-2.5 text-right text-[12px] md:text-[12px] tabular-nums outline-none focus:border-foreground/40 focus-visible:ring-0 focus-visible:border-foreground/40 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+          className="h-8 w-20 rounded-md border border-border bg-background px-2.5 text-right text-[12px] md:text-[12px] tabular-nums outline-none focus:border-ring focus-visible:ring-0 focus-visible:border-ring [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
         />
         <span className="text-[11px] text-muted-foreground">ms</span>
       </div>
@@ -394,6 +401,7 @@ function WordWrapColumnInput({
     >
       <div className="flex items-center gap-2">
         <Input
+          aria-label="Wrap column"
           type="number"
           min={EDITOR_WORD_WRAP_COLUMN_MIN}
           max={EDITOR_WORD_WRAP_COLUMN_MAX}
@@ -404,7 +412,7 @@ function WordWrapColumnInput({
           onKeyDown={(e) => {
             if (e.key === "Enter") e.currentTarget.blur();
           }}
-          className="h-8 w-20 rounded-md border border-border bg-background px-2.5 text-right text-[12px] md:text-[12px] tabular-nums outline-none focus:border-foreground/40 focus-visible:ring-0 focus-visible:border-foreground/40 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+          className="h-8 w-20 rounded-md border border-border bg-background px-2.5 text-right text-[12px] md:text-[12px] tabular-nums outline-none focus:border-ring focus-visible:ring-0 focus-visible:border-ring [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
         />
         <span className="text-[11px] text-muted-foreground">columns</span>
       </div>

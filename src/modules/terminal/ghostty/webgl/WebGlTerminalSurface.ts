@@ -403,8 +403,18 @@ export class WebGlTerminalSurface
     this.updateScrollbar();
   }
 
-  cellSize(): { readonly width: number; readonly height: number } {
-    return { width: this.metrics.cellWidth, height: this.metrics.cellHeight };
+  cellSize(): {
+    readonly width: number;
+    readonly height: number;
+    readonly baseline?: number;
+  } {
+    const { cellWidth, cellHeight, baseline } = this.metrics;
+    return { width: cellWidth, height: cellHeight, baseline };
+  }
+
+  /** The fallback scrolls by whole rows. */
+  scrollLag(): number {
+    return 0;
   }
 
   /** The fallback draws its grid top-anchored during a gesture: nothing is shifted. */

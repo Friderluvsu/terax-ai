@@ -51,6 +51,26 @@ export function compactWebGpuCellCapacity(
   return target;
 }
 
+/**
+ * The mask for a grid of `rows` rows, `offset` rows after whose first one the
+ * mask's own first row lies. Rows outside the grid are dropped.
+ */
+export function placeSearchMask(
+  mask: Uint8Array,
+  cols: number,
+  rows: number,
+  offset: number,
+): Uint8Array {
+  const size = cols * rows;
+  if (offset === 0 && mask.length === size) return mask;
+  const placed = new Uint8Array(size);
+  const start = offset * cols;
+  const from = Math.max(0, -start);
+  const to = Math.min(mask.length, size - start);
+  if (from < to) placed.set(mask.subarray(from, to), start + from);
+  return placed;
+}
+
 /** Copies a per-cell search mask into `scratch`, padded to whole u32 words. */
 export function packSearchMask(
   mask: Uint8Array,

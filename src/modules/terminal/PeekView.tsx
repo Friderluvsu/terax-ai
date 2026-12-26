@@ -4,6 +4,7 @@ import type { WorkspaceEnv } from "@/modules/workspace";
 import type { ComponentProps } from "react";
 import { Glyph, Status, useLeafAgent } from "./PaneHeader";
 import { PaneTreeView } from "./PaneTreeView";
+import { paneMarginStyle } from "./lib/paneGap";
 
 type Props = {
   leafId: number;
@@ -12,6 +13,8 @@ type Props = {
   from: string;
   env: WorkspaceEnv;
   blocks: boolean;
+  /** Space around the peeked pane, in CSS pixels. */
+  margin: number;
   getBundle: ComponentProps<typeof PaneTreeView>["getBundle"];
   onGoTo: () => void;
   onClose: () => void;
@@ -30,6 +33,7 @@ export function PeekView({
   from,
   env,
   blocks,
+  margin,
   getBundle,
   onGoTo,
   onClose,
@@ -41,7 +45,8 @@ export function PeekView({
     // body stays transparent for the terminal canvas behind it.
     <div
       data-peek-view=""
-      className="absolute inset-0 z-40 overflow-hidden"
+      className="terax-surface-in absolute z-40 overflow-hidden"
+      style={paneMarginStyle(margin)}
       role="dialog"
       aria-label={`Peek: ${name ? displayAgent(name) : "Terminal"}`}
     >
@@ -68,7 +73,7 @@ export function PeekView({
             type="button"
             onClick={onGoTo}
             onMouseDown={(event) => event.preventDefault()}
-            className="flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-[5px] px-2 text-muted-foreground outline-none transition-colors hover:bg-foreground/[0.08] hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary/40"
+            className="flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-[5px] px-2 text-muted-foreground outline-none transition-colors hover:bg-foreground/[0.08] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
           >
             Go to
             <svg
@@ -91,7 +96,7 @@ export function PeekView({
             onMouseDown={(event) => event.preventDefault()}
             title="Close peek"
             aria-label="Close peek"
-            className="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-[5px] text-muted-foreground outline-none transition-colors hover:bg-foreground/[0.08] hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary/40"
+            className="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-[5px] text-muted-foreground outline-none transition-colors hover:bg-foreground/[0.08] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
           >
             <Glyph name="close" />
           </button>

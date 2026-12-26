@@ -145,16 +145,16 @@ function PlanRow({
               {basename(item.path)}
             </span>
             {isNew ? (
-              <span className="text-[10px] text-emerald-600 dark:text-emerald-400">
+              <span className="text-[10.5px] text-emerald-600 dark:text-emerald-400">
                 new
               </span>
             ) : null}
           </div>
-          <div className="truncate font-mono text-[10px] text-muted-foreground">
+          <div className="truncate font-mono text-[10.5px] text-muted-foreground">
             {item.path}
           </div>
           {stats ? (
-            <div className="mt-0.5 flex items-center gap-2 text-[10px] tabular-nums">
+            <div className="mt-0.5 flex items-center gap-2 text-[10.5px] tabular-nums">
               <span className="text-emerald-600 dark:text-emerald-400">
                 +{stats.added}
               </span>
@@ -164,7 +164,7 @@ function PlanRow({
               </span>
             </div>
           ) : (
-            <div className="mt-0.5 text-[10px] text-muted-foreground">
+            <div className="mt-0.5 text-[10.5px] text-muted-foreground">
               {item.description ?? "create directory"}
             </div>
           )}
@@ -246,7 +246,7 @@ function UnifiedDiffPreview({
           </div>
         ))}
         {rest > 0 ? (
-          <div className="px-2 py-1 text-[10px] italic text-muted-foreground">
+          <div className="px-2 py-1 text-[10.5px] italic text-muted-foreground">
             … {rest} more changes
           </div>
         ) : null}
