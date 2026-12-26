@@ -1,6 +1,6 @@
 name: Fork release
 
-# Builds the fork as "Terax Fork.app" (dev.terax.fork, ad-hoc signed) and packages the
+# Builds the fork as "Terax.app" (dev.terax.fork, ad-hoc signed) and packages the
 # DMG on a GitHub macOS runner and publishes it as a GitHub prerelease
 # (fork-v<version>). Run it from the Actions tab, or push a `fork-v*` tag.
 # No workflow artifacts are kept.
@@ -79,7 +79,7 @@ jobs:
         id: package
         run: |
           set -euo pipefail
-          bundle="src-tauri/target/release/bundle/macos/Terax Fork.app"
+          bundle="src-tauri/target/release/bundle/macos/Terax.app"
           # macOS draws pre-26 traffic lights and corners for binaries linked against an older SDK.
           sdk="$(otool -l "$bundle/Contents/MacOS/terax" | awk '/LC_BUILD_VERSION/{f=1} f&&$1=="sdk"{print $2; exit}')"
           if [[ "${sdk%%.*}" -lt 26 ]]; then
@@ -90,11 +90,11 @@ jobs:
           codesign --force --sign - --entitlements src-tauri/entitlements.plist "$bundle"
           codesign --verify --deep --strict "$bundle"
           version="$(node -p "require('./package.json').version")"
-          dmg="Terax-Fork-$version-$(uname -m).dmg"
+          dmg="Terax-$version-$(uname -m).dmg"
           stage="$(mktemp -d)"
-          ditto "$bundle" "$stage/Terax Fork.app"
+          ditto "$bundle" "$stage/Terax.app"
           ln -s /Applications "$stage/Applications"
-          hdiutil create -quiet -volname "Terax Fork" -srcfolder "$stage" -fs HFS+ -format UDZO "$dmg"
+          hdiutil create -quiet -volname "Terax" -srcfolder "$stage" -fs HFS+ -format UDZO "$dmg"
           echo "dmg=$dmg" >> "$GITHUB_OUTPUT"
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
