@@ -1,15 +1,12 @@
 //! Secret storage with platform-appropriate backends.
 //!
-//! - macOS: macOS Keychain (via `keyring` crate)
 //! - Windows: Credential Manager (via `keyring` crate)
-//! - Linux: a file in the app's local data dir, mode 0600. The default
-//!   `keyring` backend on Linux is the Secret Service over D-Bus, which
-//!   silently fails on systems without gnome-keyring/kwallet (and on the
-//!   "login" collection not being created). For an open-source desktop
-//!   app shipped via AppImage/deb/rpm, we cannot assume a keyring daemon
-//!   exists. The file backend is the same approach Brave/Chromium fall
-//!   back to in that scenario; user-only file permissions provide the
-//!   isolation the secret-service collection would have otherwise.
+//! - macOS and Linux: a file in the app's local data dir, mode 0600. The macOS
+//!   Keychain asks for the user's password again after every ad-hoc signed
+//!   build, because each one is a new app to it, so the fork never touches it.
+//!   On Linux the Secret Service silently fails on systems without
+//!   gnome-keyring/kwallet. The path policy denies `secrets.json` to the AI
+//!   tools and the preview.
 //!
 //! The frontend talks to `secrets_get`, `secrets_set`, `secrets_delete`,
 //! and `secrets_get_all` — no platform branching in JS.
@@ -21,39 +18,39 @@ use std::sync::Mutex;
 
 use tauri::{AppHandle, Manager};
 
-#[cfg(any(target_os = "linux", all(test, unix)))]
+#[cfg(unix)]
 use std::collections::HashMap;
-#[cfg(any(target_os = "linux", all(test, unix)))]
+#[cfg(unix)]
 use std::fs;
-#[cfg(target_os = "linux")]
+#[cfg(unix)]
 use std::path::PathBuf;
 
 #[derive(Default)]
 pub struct SecretsState {
-    #[cfg(any(target_os = "linux", all(test, unix)))]
+    #[cfg(unix)]
     cache: Mutex<Option<HashMap<String, String>>>,
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(windows)]
     _phantom: Mutex<()>,
 }
 
-#[cfg(any(target_os = "linux", all(test, unix)))]
+#[cfg(unix)]
 pub(crate) fn key(service: &str, account: &str) -> String {
     format!("{}::{}", service, account)
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(unix)]
 fn store_path(app: &AppHandle) -> Result<PathBuf, String> {
     let dir = app.path().app_local_data_dir().map_err(|e| e.to_string())?;
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     Ok(dir.join("secrets.json"))
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(unix)]
 fn read_store(app: &AppHandle) -> Result<HashMap<String, String>, String> {
     read_store_at(&store_path(app)?)
 }
 
-#[cfg(any(target_os = "linux", all(test, unix)))]
+#[cfg(unix)]
 pub(crate) fn read_store_at(path: &std::path::Path) -> Result<HashMap<String, String>, String> {
     if !path.exists() {
         return Ok(HashMap::new());
@@ -62,7 +59,7 @@ pub(crate) fn read_store_at(path: &std::path::Path) -> Result<HashMap<String, St
     serde_json::from_slice::<HashMap<String, String>>(&bytes).map_err(|e| e.to_string())
 }
 
-#[cfg(any(target_os = "linux", all(test, unix)))]
+#[cfg(unix)]
 pub(crate) fn write_store_at(
     path: &std::path::Path,
     map: &HashMap<String, String>,
@@ -83,7 +80,7 @@ pub(crate) fn write_store_at(
         .map_err(|e| e.to_string())
 }
 
-#[cfg(any(target_os = "linux", all(test, unix)))]
+#[cfg(unix)]
 fn mutate_store_at(
     state: &SecretsState,
     path: &std::path::Path,
@@ -105,7 +102,7 @@ fn mutate_store_at(
     Ok(())
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(unix)]
 fn with_store<F, R>(app: &AppHandle, state: &SecretsState, f: F) -> Result<R, String>
 where
     F: FnOnce(&mut HashMap<String, String>) -> R,
@@ -118,13 +115,12 @@ where
     Ok(f(map))
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(windows)]
 fn entry(service: &str, account: &str) -> Result<keyring::Entry, String> {
     keyring::Entry::new(service, account).map_err(|e| e.to_string())
 }
 
-// The keychain and the Linux file store both block (a locked keychain can wait
-// on the user), so every command runs on the blocking pool.
+// Both stores block, so every command runs on the blocking pool.
 fn blocking_secret<T: Send + 'static>(
     app: AppHandle,
     work: impl FnOnce(&AppHandle, &SecretsState) -> Result<T, String> + Send + 'static,
@@ -153,12 +149,12 @@ fn get_secret(
     service: &str,
     account: &str,
 ) -> Result<Option<String>, String> {
-    #[cfg(target_os = "linux")]
+    #[cfg(unix)]
     {
         let key = key(service, account);
         with_store(app, state, |m| m.get(&key).cloned())
     }
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(windows)]
     {
         let _ = (app, state);
         let e = entry(service, account)?;
@@ -190,7 +186,7 @@ fn set_secret(
     account: &str,
     password: String,
 ) -> Result<(), String> {
-    #[cfg(target_os = "linux")]
+    #[cfg(unix)]
     {
         let key = key(service, account);
         mutate_store_at(
@@ -202,7 +198,7 @@ fn set_secret(
             write_store_at,
         )
     }
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(windows)]
     {
         let _ = (app, state);
         let e = entry(service, account)?;
@@ -228,7 +224,7 @@ fn delete_secret(
     service: &str,
     account: &str,
 ) -> Result<(), String> {
-    #[cfg(target_os = "linux")]
+    #[cfg(unix)]
     {
         let key = key(service, account);
         mutate_store_at(
@@ -240,7 +236,7 @@ fn delete_secret(
             write_store_at,
         )
     }
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(windows)]
     {
         let _ = (app, state);
         let e = entry(service, account)?;
@@ -487,7 +483,7 @@ fn get_all_secrets(
     service: &str,
     accounts: Vec<String>,
 ) -> Result<Vec<Option<String>>, String> {
-    #[cfg(target_os = "linux")]
+    #[cfg(unix)]
     {
         with_store(app, state, |m| {
             accounts
@@ -496,7 +492,7 @@ fn get_all_secrets(
                 .collect()
         })
     }
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(windows)]
     {
         let _ = (app, state);
         Ok(accounts

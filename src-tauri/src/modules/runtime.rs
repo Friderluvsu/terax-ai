@@ -12,7 +12,7 @@ use std::sync::OnceLock;
 use tokio::runtime::{Builder, Runtime};
 
 const WORKER_THREADS: usize = 2;
-/// Blocking tasks are file walks, git and shell children, keychain calls. A
+/// Blocking tasks are file walks, git and shell children, secret store calls. A
 /// burst beyond this queues instead of spawning hundreds of threads.
 const MAX_BLOCKING_THREADS: usize = 48;
 const THREAD_STACK: usize = 1024 * 1024;

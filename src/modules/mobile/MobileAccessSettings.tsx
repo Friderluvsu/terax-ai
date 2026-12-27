@@ -21,7 +21,7 @@ import type { MobileStatus } from "./lib/status";
 
 type Props = {
   status: MobileStatus;
-  /** Whether a bot token is in the keychain; null until known. */
+  /** Whether a bot token is saved; null until known. */
   tokenSet: boolean | null;
   onTokenSet: (set: boolean) => void;
   /** Show every relay error, not only those of fields already edited (after a failed start). */
@@ -267,7 +267,7 @@ function BotToken({
   return (
     <Field
       label="Bot token"
-      hint={editing ? "From @BotFather. Kept in the Keychain." : undefined}
+      hint={editing ? "From @BotFather. Stays on this computer." : undefined}
       error={error ?? undefined}
     >
       {(id, describedBy) =>
@@ -320,7 +320,7 @@ function BotToken({
             className="flex items-center justify-between gap-2 rounded-lg bg-muted px-2.5 py-1 text-xs"
           >
             <span className="text-foreground">
-              {tokenSet === null ? "Checking" : "Saved in the Keychain"}
+              {tokenSet === null ? "Checking" : "Saved"}
             </span>
             {tokenSet && (
               <span className="flex gap-1">

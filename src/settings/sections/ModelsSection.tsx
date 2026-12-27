@@ -378,7 +378,7 @@ export function ModelsSection() {
     <div className="flex flex-col gap-6">
       <SectionHeader
         title="Models"
-        description="Connect the providers you use. Keys live in your OS keychain and are used only by Terax."
+        description="Connect the providers you use. Keys stay on this computer and are used only by Terax."
       />
 
       <DefaultsBlock

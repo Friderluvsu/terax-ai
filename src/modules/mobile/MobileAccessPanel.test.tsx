@@ -211,7 +211,7 @@ describe("MobileAccessSettings", () => {
 
   it("never shows a stored token, only that one is saved", () => {
     const html = settings({ tokenSet: true });
-    expect(html).toContain("Saved in the Keychain");
+    expect(html).toContain("Saved");
     expect(html).toContain("Replace");
     expect(html).not.toContain('type="password"');
   });

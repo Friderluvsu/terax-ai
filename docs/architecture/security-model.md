@@ -11,7 +11,7 @@ The main trust boundaries are:
 1. **IPC boundary** - commands registered in `src-tauri/src/lib.rs`, gated by `src-tauri/capabilities/default.json`.
 2. **File-system boundary** - AI tools go through `src/modules/ai/lib/security.ts`; PTY spawn goes through the workspace authorization registry.
 3. **Network boundary** - AI HTTP proxy in `src-tauri/src/modules/net.rs` with SSRF and DNS-rebinding defenses.
-4. **Secret-storage boundary** - keys live in the OS keychain, never on disk or in `localStorage`.
+4. **Secret-storage boundary** - keys live in Credential Manager on Windows and in a user-only (0600, unencrypted) `secrets.json` on macOS and Linux, never in settings or `localStorage`.
 5. **Terminal escape-sequence boundary** - OSC sequences are parsed and acted on, but never blindly trusted to mutate state.
 6. **Preview protocol boundary** - `terax-preview://` (`src-tauri/src/modules/preview/`) serves files of one authorized root per token to a sandboxed frame.
 
@@ -76,11 +76,11 @@ Local LLM endpoints are explicitly allowed because the user opted in by pointing
 
 API keys are stored via `secrets_*` commands (`src-tauri/src/modules/secrets.rs`):
 
-- macOS: Keychain via `keyring`
+- macOS: the same user-only file as Linux; the fork does not use the Keychain
 - Windows: Credential Manager via `keyring`
 - Linux: a JSON file in the app's local data dir with mode `0600` (atomic write to `.tmp` then rename)
 
-Service constant: `terax-ai`. Keys never touch disk outside the keychain/Linux secrets file, never go in `localStorage`, and never appear in logs.
+Service constant: `terax-ai`. Keys never touch disk outside that secrets file, never go in `localStorage`, and never appear in logs.
 
 ## OSC trust gating
 
@@ -99,7 +99,7 @@ The agent detector (`src-tauri/src/modules/pty/agent_detect.rs`) is armed by `OS
 - The preview protocol serves only canonical paths under an authorized, non-home root that pass the deny-list.
 - New network-facing commands must go through the `net.rs` proxy or reimplement the same classification and DNS pinning.
 - New plugin APIs must be added to `src-tauri/capabilities/default.json`.
-- Keys, tokens, and credentials stay in the keychain / Linux secrets file.
+- Keys, tokens, and credentials stay in the secret store.
 
 ## See also
 

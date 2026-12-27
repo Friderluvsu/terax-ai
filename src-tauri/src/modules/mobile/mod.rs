@@ -158,7 +158,7 @@ pub struct TunnelInfo {
     detail: Option<String>,
 }
 
-/// Telegram, as the panel shows it. The bot token itself never leaves the keychain.
+/// Telegram, as the panel shows it. The bot token itself never leaves the secret store.
 #[derive(Clone, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TelegramView {
@@ -316,7 +316,7 @@ struct Inner {
     /// Telegram sign-in may open pairing windows, and Telegram Web may frame the page.
     tg_sign_in: AtomicBool,
     tg_owner: Mutex<Option<i64>>,
-    /// The keychain's bot token, read once; the epoch keeps a read that raced a
+    /// The stored bot token, read once; the epoch keeps a read that raced a
     /// change from caching the replaced value.
     tg_token: Mutex<TokenSlot>,
     tg_token_epoch: AtomicU64,
@@ -353,7 +353,7 @@ impl Default for Inner {
 
 #[derive(Clone, Default)]
 enum TokenSlot {
-    /// Not read from the keychain yet, or a read failed.
+    /// Not read from the secret store yet, or a read failed.
     #[default]
     Unknown,
     Absent,
@@ -1014,7 +1014,7 @@ pub fn mobile_set_private_panes(
     Ok(())
 }
 
-/// The keychain's bot token, read once and cached. `Err` is a keychain failure
+/// The stored bot token, read once and cached. `Err` is a read failure
 /// (its text never holds the token); a malformed stored value reads as none.
 async fn bot_token(
     app: &tauri::AppHandle,
@@ -1053,7 +1053,7 @@ fn set_token_slot(state: &MobileState, slot: TokenSlot) {
     *current = slot;
 }
 
-/// Stores or removes the Telegram bot token in the keychain. It is never sent back.
+/// Stores or removes the Telegram bot token. It is never sent back.
 #[tauri::command]
 pub async fn mobile_telegram_set_token(
     app: tauri::AppHandle,
@@ -1077,7 +1077,7 @@ pub async fn mobile_telegram_set_token(
             secrets::secrets_set(app.clone(), service, account, token.clone()).await
         }
     };
-    // Read back what the keychain holds now: two saves racing may finish in
+    // Read back what the store holds now: two saves racing may finish in
     // either order, and the cache must match the one that landed last.
     set_token_slot(&state, TokenSlot::Unknown);
     if let Err(error) = bot_token(&app, &state).await {
@@ -1085,7 +1085,7 @@ pub async fn mobile_telegram_set_token(
     }
     state.with_tg_alerts(notify::TgAlerts::clear_trouble);
     emit_status(&app, &state);
-    result.map_err(|error| format!("Could not save the bot token in the Keychain: {error}"))
+    result.map_err(|error| format!("Could not save the bot token: {error}"))
 }
 
 #[tauri::command]
@@ -1098,7 +1098,7 @@ pub async fn mobile_telegram_has_token(
     emit_status(&app, &state);
     token
         .map(|token| token.is_some())
-        .map_err(|error| format!("Could not read the bot token from the Keychain: {error}"))
+        .map_err(|error| format!("Could not read the bot token: {error}"))
 }
 
 /// The owner's Telegram id and whether Telegram sign-in may open pairing
@@ -1184,7 +1184,7 @@ async fn telegram_target(
         .ok_or("Set your Telegram user ID first.")?;
     let token = bot_token(app, state)
         .await
-        .map_err(|error| format!("Could not read the bot token from the Keychain: {error}"))?
+        .map_err(|error| format!("Could not read the bot token: {error}"))?
         .ok_or("Set the bot token first.")?;
     Ok((owner, token))
 }
@@ -1303,7 +1303,7 @@ fn telegram_alert(
             Ok(Some(token)) => token,
             Ok(None) => return,
             Err(error) => {
-                let message = format!("Could not read the bot token from the Keychain: {error}");
+                let message = format!("Could not read the bot token: {error}");
                 state.with_tg_alerts(|alerts| {
                     alerts.forget_event(event.as_deref());
                     alerts.note_failure(now_ms(), message)
@@ -3055,11 +3055,11 @@ mod tests {
             ..tg_input(None)
         };
         assert_eq!(tg_pair_with(no_token, &gate, &auth, now).0, 404);
-        let keychain = TgPairInput {
+        let unreadable = TgPairInput {
             token: Err("locked".into()),
             ..tg_input(None)
         };
-        let reply = tg_pair_with(keychain, &gate, &auth, now);
+        let reply = tg_pair_with(unreadable, &gate, &auth, now);
         assert_eq!(reply.0, 503);
         assert!(!body(&reply)["error"].as_str().unwrap().contains("locked"));
 

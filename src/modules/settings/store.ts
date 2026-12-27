@@ -1444,7 +1444,7 @@ export async function onPreferencesChange(
   };
 }
 
-// API key changes are stored in OS keychain (not the prefs store),
+// API key changes are kept in the secret store (not the prefs store),
 // so we broadcast via a Tauri event for cross-window listeners.
 const KEYS_CHANGED_EVENT = "terax://ai-keys-changed";
 
