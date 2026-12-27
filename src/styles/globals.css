@@ -481,6 +481,7 @@ html *::-webkit-scrollbar {
   --dur-fast: 160ms;
   --dur-base: 240ms;
   --dur-slow: 320ms;
+  --launch-step: 16ms;
   --ease-premium: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-soft: cubic-bezier(0.4, 0, 0.2, 1);
 }
@@ -540,7 +541,7 @@ html *::-webkit-scrollbar {
 @keyframes terax-panel-in {
   from {
     opacity: 0;
-    transform: translateX(-40px);
+    transform: translateX(-8px);
   }
   to {
     opacity: 1;
@@ -548,7 +549,47 @@ html *::-webkit-scrollbar {
   }
 }
 .terax-panel-in {
-  animation: terax-panel-in var(--dur-slow) var(--ease-premium);
+  animation: terax-panel-in var(--dur-base) var(--ease-premium);
+}
+
+/* The window filling in around its first terminal: rows enter top to bottom, each from
+ * the left. The children move, because a virtual row's own transform is its position.
+ * `data-launch` lasts one launch (lib/useLaunchReveal), so later rows just appear. */
+@keyframes terax-launch-in {
+  from {
+    opacity: 0;
+    transform: translateX(-12px);
+  }
+}
+html[data-launch] .terax-launch-item > * {
+  animation: terax-launch-in var(--dur-slow) var(--ease-premium) backwards;
+  animation-delay: calc(var(--launch-i, 0) * var(--launch-step));
+}
+html[data-launch] .terax-panel-in[data-view="explorer"] {
+  animation-duration: 0.01ms;
+}
+
+/* What stands in for the chrome until then. It breathes while it waits (a launch lasts
+ * a second at most), then every piece fades as the real one enters over it. */
+@keyframes terax-skeleton-wait {
+  to {
+    opacity: 0.5;
+  }
+}
+@keyframes terax-skeleton-out {
+  to {
+    opacity: 0;
+  }
+}
+.terax-skeleton {
+  animation: terax-skeleton-wait 700ms ease-in-out 4 alternate;
+}
+html[data-launch] .terax-skeleton-item {
+  animation: terax-skeleton-out var(--dur-base) ease-out forwards;
+  animation-delay: calc(var(--launch-i, 0) * var(--launch-step));
+}
+html[data-launch] .terax-launch-quiet {
+  opacity: 0;
 }
 
 /* A tab's surface appearing: opacity only and brief, since tabs change often. */
@@ -600,9 +641,24 @@ html *::-webkit-scrollbar {
   animation: terax-view-in var(--dur-base) ease-out;
 }
 
+/* A placeholder that would only flash when what it stands for comes at once. */
+.terax-late-in {
+  animation: terax-fade-late 0.15s 0.2s ease-out backwards;
+}
+@keyframes terax-fade-late {
+  from {
+    opacity: 0;
+  }
+}
+
 /* The sidebar opening or closing; see modules/sidebar/slideSidebar. */
 [data-sliding] > [data-panel] {
   transition: flex-grow var(--dur-base) var(--ease-soft);
+}
+/* Rigid while it slides: right-aligned at its open width, clipped by the panel. */
+[data-sliding] .terax-sidebar-body {
+  width: var(--sidebar-width);
+  margin-left: calc(100% - var(--sidebar-width));
 }
 
 @keyframes terax-tab-in {
@@ -801,8 +857,11 @@ html[data-window-inactive]
     .terax-panel-in,
     .terax-tab-in,
     .terax-pill-in,
-    .terax-icon-in
+    .terax-icon-in,
+    .terax-late-in
   ),
+html[data-window-inactive][data-launch]
+  :is(.terax-launch-item > *, .terax-skeleton-item),
 html[data-window-inactive] .terax-unveil::after {
   animation-play-state: running !important;
 }
@@ -813,6 +872,7 @@ html[data-window-inactive] .terax-unveil::after {
     --dur-fast: 0.01ms;
     --dur-base: 0.01ms;
     --dur-slow: 0.01ms;
+    --launch-step: 0ms;
   }
   .terax-reveal {
     transition: none;
@@ -822,6 +882,7 @@ html[data-window-inactive] .terax-unveil::after {
     background-position: 0% center;
   }
   .terax-blink,
+  .terax-skeleton,
   .terax-attention-pulse {
     animation: none;
   }

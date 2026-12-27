@@ -1,3 +1,4 @@
+import { launchOrder } from "@/lib/launchOrder";
 import { Button } from "@/components/ui/button";
 import {
   ContextMenu,
@@ -57,6 +58,7 @@ import { useExplorerDnd } from "./lib/useExplorerDnd";
 import { useExplorerFileDrop } from "./lib/useExplorerFileDrop";
 import { useFileTree } from "./lib/useFileTree";
 import { useGitStatus } from "./lib/useGitStatus";
+import { useTreeMotion } from "./lib/useTreeMotion";
 import type { GitStatusCode } from "./lib/gitStatusUtils";
 import { useGlobalShortcuts } from "@/modules/shortcuts";
 import { usePreferencesStore } from "@/modules/settings/preferences";
@@ -282,6 +284,8 @@ export const FileExplorer = memo(
     const searchRef = useRef<ExplorerSearchHandle>(null);
     const containerRef = useRef<HTMLDivElement>(null);
     const scrollRef = useRef<HTMLDivElement>(null);
+    const listRef = useRef<HTMLDivElement>(null);
+    const ghostsRef = useRef<HTMLDivElement>(null);
 
     const { rows, entryIndexByPath } = useMemo(() => {
       if (!rootPath)
@@ -321,6 +325,7 @@ export const FileExplorer = memo(
     } | null>(null);
     const [deleteConfirm, setDeleteConfirm] = useState(false);
     const [menuIsBatch, setMenuIsBatch] = useState(false);
+    const menuOpenRef = useRef(false);
     // Bumped on every right-click so the menu content remounts and the popper
     // re-anchors to the new cursor (floating-ui won't reposition on an anchor
     // change alone, only on scroll/resize).
@@ -476,6 +481,16 @@ export const FileExplorer = memo(
     useLayoutEffect(() => {
       virtualizer.measure();
     }, [rowHeight, virtualizer]);
+    const rowKeys = useMemo(() => rows.map((row) => row.key), [rows]);
+    useTreeMotion({
+      listRef,
+      ghostsRef,
+      scrollRef,
+      keys: rowKeys,
+      rowHeight,
+      scope: rootPath,
+      scrollOffset: () => virtualizer.scrollOffset ?? 0,
+    });
 
     const scrollEntryIntoView = useCallback(
       (path: string) => {
@@ -504,6 +519,35 @@ export const FileExplorer = memo(
       scrollEntryIntoView,
       collapseSelectionTo,
     ]);
+
+    // The highlight means "this is where you are": once the user goes elsewhere
+    // only the open file keeps it.
+    const openPath =
+      activeFilePath && entryIndexByPath.has(activeFilePath)
+        ? activeFilePath
+        : null;
+    const atRest =
+      selectedPaths.size === (openPath ? 1 : 0) &&
+      (!openPath || selectedPaths.has(openPath));
+    useEffect(() => {
+      if (atRest) return;
+      const leave = (event: Event) => {
+        if (
+          menuOpenRef.current ||
+          (event.target instanceof Node &&
+            containerRef.current?.contains(event.target))
+        )
+          return;
+        setSelectedPaths(new Set(openPath ? [openPath] : []));
+        setAnchorPath(openPath);
+      };
+      document.addEventListener("pointerdown", leave, true);
+      document.addEventListener("focusin", leave, true);
+      return () => {
+        document.removeEventListener("pointerdown", leave, true);
+        document.removeEventListener("focusin", leave, true);
+      };
+    }, [atRest, openPath]);
 
     useImperativeHandle(
       ref,
@@ -698,7 +742,10 @@ export const FileExplorer = memo(
         tabIndex={0}
         onKeyDown={handleKeyDown}
       >
-        <div className="flex h-8 shrink-0 items-center gap-1 border-b border-border/60 px-2">
+        <div
+          className="terax-launch-item flex h-8 shrink-0 items-center gap-1 border-b border-border/60 px-2"
+          style={launchOrder(1)}
+        >
           <span
             className="flex flex-1 items-center truncate text-xs font-medium text-foreground/80"
             title={rootPath}
@@ -768,6 +815,7 @@ export const FileExplorer = memo(
         {!isSearchActive ? (
           <ContextMenu
             onOpenChange={(open) => {
+              menuOpenRef.current = open;
               if (!open) setDeleteConfirm(false);
             }}
           >
@@ -836,7 +884,7 @@ export const FileExplorer = memo(
                   </div>
                 ) : null}
                 {root?.status === "loading" && (
-                  <div className="px-3 py-2 text-[11px] text-muted-foreground">
+                  <div className="terax-launch-quiet px-3 py-2 text-[11px] text-muted-foreground">
                     Loading…
                   </div>
                 )}
@@ -853,26 +901,37 @@ export const FileExplorer = memo(
                       width: "100%",
                     }}
                   >
-                    {virtualizer.getVirtualItems().map((virtualRow) => {
-                      const row = rows[virtualRow.index];
-                      if (!row) return null;
-                      return (
-                        <div
-                          key={virtualRow.key}
-                          data-virtual-row-index={virtualRow.index}
-                          style={{
-                            position: "absolute",
-                            top: 0,
-                            left: 0,
-                            width: "100%",
-                            height: virtualRow.size,
-                            transform: `translateY(${virtualRow.start}px)`,
-                          }}
-                        >
-                          {renderRow(row)}
-                        </div>
-                      );
-                    })}
+                    <div ref={listRef} className="contents">
+                      {virtualizer.getVirtualItems().map((virtualRow) => {
+                        const row = rows[virtualRow.index];
+                        if (!row) return null;
+                        return (
+                          <div
+                            key={virtualRow.key}
+                            data-virtual-row-index={virtualRow.index}
+                            data-row-key={row.key}
+                            className="terax-launch-item"
+                            style={{
+                              ...launchOrder(virtualRow.index + 2),
+                              position: "absolute",
+                              top: 0,
+                              left: 0,
+                              width: "100%",
+                              height: virtualRow.size,
+                              transform: `translateY(${virtualRow.start}px)`,
+                            }}
+                          >
+                            {renderRow(row)}
+                          </div>
+                        );
+                      })}
+                    </div>
+                    <div
+                      ref={ghostsRef}
+                      inert
+                      aria-hidden="true"
+                      className="pointer-events-none contents"
+                    />
                   </div>
                 ) : null}
               </div>

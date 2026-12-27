@@ -723,6 +723,16 @@ export class WebGlTerminalSurface
     if (observed && this.resizeInteractionActive) {
       return;
     }
+    // The shell has not redrawn for the last size yet: this one is fitted after it did.
+    const { model } = this.options;
+    const deferred =
+      (cols !== model.cols || rows !== model.rows) &&
+      !!model.deferResize?.(() => this.queueFit());
+    if (deferred) {
+      // A renderer acquired just now still needs the size it draws at meanwhile.
+      this.renderer.resize(model.cols, model.rows, false);
+      return;
+    }
     const outcome = this.resizeSync.request(cols, rows);
     const changed = outcome === "applied";
     if (changed) this.selection.reconcile();

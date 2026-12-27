@@ -512,4 +512,66 @@ s.run(probe)
 check("the user's .zlogin runs", s.result("LOADED") == "from-zlogin", s.result("LOADED"))
 s.close()
 
+# zsh-syntax-highlighting drops its colors before a redraw and skips new ones
+# while keys are waiting, which flashed the typed line in the default color.
+# The stand-in does the same; its slow paint keeps keys waiting.
+HIGHLIGHTER = """
+autoload -Uz add-zle-hook-widget
+zmodload zsh/zselect
+_zsh_highlight__zle-line-pre-redraw() {
+  region_highlight=("${(@)region_highlight:#*memo=zsh-syntax-highlighting*}")
+  (( KEYS_QUEUED_COUNT > 0 || PENDING > 0 )) && return 0
+  zselect -t 3
+  local word=${BUFFER%% *}
+  (( $#word )) && region_highlight+=("0 $#word fg=red memo=zsh-syntax-highlighting")
+  [[ $BUFFER == *' '* ]] && region_highlight+=("$(( $#word + 1 )) $#BUFFER fg=blue memo=zsh-syntax-highlighting")
+  return 0
+}
+PS1='PROMPT> '
+add-zle-hook-widget zle-line-pre-redraw _zsh_highlight__zle-line-pre-redraw
+"""
+
+
+def colors_of(output, letter):
+    """The foreground each time `letter` was drawn."""
+    color, seen = "", []
+    for sgr, char in re.findall(r"\x1b\[([\d;]*)m|\x1b\[[\d;?]*[A-Za-z]|(.)", output.decode("utf-8", "replace")):
+        if char == letter:
+            seen.append(color)
+        for code in sgr.split(";") if sgr else []:
+            if code in ("0", "39"):
+                color = ""
+            elif code in ("31", "34"):
+                color = code
+    return seen
+
+
+def type_fast(session, keys):
+    start = len(session.out)
+    for key in keys:
+        os.write(session.fd, key.encode())
+        time.sleep(0.004)
+    session.pump(0.8)
+    return session.out[start:]
+
+
+version = os.popen(f"{shlex.quote(ZSH)} -fc 'autoload is-at-least; is-at-least 5.9 && print yes'").read().strip()
+if version == "yes":
+    s = Session({".zshrc": HIGHLIGHTER})
+    seen = colors_of(type_fast(s, "q" + "e" * 60), "q")
+    first = seen.index("31") if "31" in seen else len(seen)
+    check("fast typing keeps the highlighted color", "31" in seen and set(seen[first:]) == {"31"}, seen)
+    out = type_fast(s, " w" + "e" * 40)
+    check("an argument typed fast does not take the command's color", "31" not in colors_of(out, "w"), colors_of(out, "w"))
+    # Into the middle: the command grows, what follows the cursor moves along.
+    os.write(s.fd, b"\x01")
+    s.pump(0.2)
+    out = type_fast(s, "z" * 40)
+    seen = colors_of(out, "w")
+    check("text after the cursor keeps its color while typing before it", seen and set(seen) == {"34"}, seen)
+    out = type_fast(s, "\x7f" * 40)
+    seen = colors_of(out, "w")
+    check("erasing fast keeps it too", set(seen) <= {"34"}, seen)
+    s.close()
+
 sys.exit(1 if failures else 0)

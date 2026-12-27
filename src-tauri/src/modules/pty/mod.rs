@@ -5,6 +5,7 @@ mod gate;
 mod hub;
 mod output;
 mod presentation;
+pub(crate) mod prewarm;
 mod protocol;
 mod queue;
 mod session;
@@ -28,6 +29,7 @@ use crate::modules::remote::shell_init as remote_shell;
 use crate::modules::workspace::{user_spawn_cwd_or_home, WorkspaceEnv, WorkspaceRegistry};
 use hub::{Command, Hub};
 pub use presentation::PresentationClass;
+use prewarm::{Prewarmed, ShellRequest};
 pub use protocol::stream_protocol;
 use session::Session;
 use terminal_colors::TerminalColors;
@@ -50,6 +52,7 @@ pub struct PtyState {
     // sometimes treats as "unset". Increments monotonically; never reused.
     next_id: AtomicU32,
     hub: Hub,
+    prewarmed: Prewarmed,
     /// Resolved from the app's config on the first `terax-pty` request.
     origins: OnceLock<gate::AllowedOrigins>,
 }
@@ -60,6 +63,7 @@ impl Default for PtyState {
             sessions: RwLock::new(HashMap::new()),
             next_id: AtomicU32::new(1),
             hub: Hub::new(),
+            prewarmed: Prewarmed::default(),
             origins: OnceLock::new(),
         }
     }
@@ -191,6 +195,127 @@ pub(crate) fn control_env_allowed(workspace: &WorkspaceEnv) -> bool {
     }
 }
 
+/// A running shell that no page receives yet.
+pub(crate) struct OpenedShell {
+    id: u32,
+    session: Arc<Session>,
+    credential: Option<crate::modules::control::ShellControlEnv>,
+    /// Keeps the pane's credential reserved until it is activated.
+    pending_credential: Option<crate::modules::control::PendingShell>,
+}
+
+impl OpenedShell {
+    #[cfg_attr(not(unix), allow(dead_code))]
+    fn discard(self) {
+        reap(self.id, self.session, "unclaimed");
+    }
+}
+
+struct ShellSpec {
+    owner: Arc<str>,
+    class: Option<PresentationClass>,
+    cols: u16,
+    rows: u16,
+    cwd: Option<String>,
+    workspace: WorkspaceEnv,
+    blocks: bool,
+    shell: Option<String>,
+    pane_id: Option<u32>,
+    remote: Option<remote_shell::RemotePty>,
+    colors: Option<TerminalColors>,
+}
+
+/// Authorizing the directory canonicalizes it, which touches the disk (a network
+/// volume, or wsl.exe for a WSL workspace): never call this on an async worker.
+fn open_shell(app: &tauri::AppHandle, spec: ShellSpec) -> Result<OpenedShell, String> {
+    let state = app.state::<PtyState>();
+    let control = app.state::<ControlState>();
+    let id = state.next_id.fetch_add(1, Ordering::Relaxed);
+    let cwd = match &spec.workspace {
+        WorkspaceEnv::Ssh { .. } => remote_shell::spawn_cwd(spec.cwd.as_deref()),
+        _ => user_spawn_cwd_or_home(
+            &app.state::<WorkspaceRegistry>(),
+            spec.cwd.as_deref(),
+            &spec.workspace,
+        ),
+    };
+    let credential = if control_env_allowed(&spec.workspace) {
+        spec.pane_id.and_then(|pane_id| {
+            control.shell_env(pane_id, cwd.as_deref().map(std::path::Path::new))
+        })
+    } else {
+        None
+    };
+    let pending_credential = credential.as_ref().map(|env| control.pending_shell(env));
+    let session = session::spawn(
+        id,
+        app.clone(),
+        spec.owner,
+        state.hub.clone(),
+        spec.class,
+        spec.cols,
+        spec.rows,
+        cwd,
+        spec.workspace,
+        spec.blocks,
+        spec.shell,
+        credential.clone(),
+        spec.remote,
+        spec.colors,
+        spec.pane_id,
+    )?;
+    Ok(OpenedShell {
+        id,
+        session,
+        credential,
+        pending_credential,
+    })
+}
+
+/// Starts a shell for the main window before its page can ask for it.
+#[cfg(unix)]
+fn open_local_shell(app: &tauri::AppHandle, request: &ShellRequest) -> Result<OpenedShell, String> {
+    open_shell(
+        app,
+        ShellSpec {
+            owner: Arc::from("main"),
+            class: None,
+            cols: request.cols,
+            rows: request.rows,
+            cwd: request.cwd.clone(),
+            workspace: WorkspaceEnv::Local,
+            blocks: request.blocks,
+            shell: request.shell.clone(),
+            pane_id: Some(request.pane_id),
+            remote: None,
+            colors: request.colors,
+        },
+    )
+}
+
+/// The shell already started for this request, brought to the size and colours the page
+/// asks for now.
+async fn claim_prewarmed(
+    state: &PtyState,
+    request: &ShellRequest,
+    class: PresentationClass,
+) -> Option<OpenedShell> {
+    let (shell, started_with) = state.prewarmed.claim(request).await?;
+    if (started_with.cols, started_with.rows) != (request.cols, request.rows) {
+        let _ = shell.session.resize(PtySize {
+            rows: request.rows,
+            cols: request.cols,
+            pixel_width: 0,
+            pixel_height: 0,
+        });
+    }
+    if let Some(colors) = request.colors {
+        shell.session.set_colors(colors);
+    }
+    shell.session.register(&state.hub, shell.id, class);
+    Some(shell)
+}
+
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
 pub async fn pty_open(
@@ -211,76 +336,70 @@ pub async fn pty_open(
 ) -> Result<u32, String> {
     let workspace = WorkspaceEnv::from_option(workspace);
     let blocks = blocks.unwrap_or(false);
-    let remote_pty = match &workspace {
+    let class = presentation.unwrap_or_default();
+    let remote = match &workspace {
         WorkspaceEnv::Ssh { .. } => Some(remote_shell::pty_options(
             &app,
             remote_shell_integration.unwrap_or(true),
         )?),
         _ => None,
     };
-    let id = state.next_id.fetch_add(1, Ordering::Relaxed);
-    let control_state = control.inner().clone();
-    let control_app = app.clone();
-    let owner: Arc<str> = Arc::from(webview.label());
-    let hub = state.hub.clone();
-    let class = presentation.unwrap_or_default();
-    let (session, credential, pending_credential) =
-        tauri::async_runtime::spawn_blocking(move || {
-            // Authorizing the directory canonicalizes it, which touches the disk
-            // (a network volume, or wsl.exe for a WSL workspace): never on a worker.
-            let cwd = match &workspace {
-                WorkspaceEnv::Ssh { .. } => remote_shell::spawn_cwd(cwd.as_deref()),
-                _ => user_spawn_cwd_or_home(
-                    &app.state::<WorkspaceRegistry>(),
-                    cwd.as_deref(),
-                    &workspace,
-                ),
+    let prewarmed = match (&workspace, pane_id, webview.label()) {
+        (WorkspaceEnv::Local, Some(pane_id), "main") => {
+            let request = ShellRequest {
+                cols,
+                rows,
+                cwd: cwd.clone(),
+                blocks,
+                shell: shell.clone(),
+                pane_id,
+                colors,
             };
-            let control_env = if control_env_allowed(&workspace) {
-                pane_id.and_then(|pane_id| {
-                    control_state.shell_env(pane_id, cwd.as_deref().map(std::path::Path::new))
-                })
-            } else {
-                None
-            };
-            let credential = control_env.clone();
-            let pending_credential = credential
-                .as_ref()
-                .map(|env| control_state.pending_shell(env));
-            session::spawn(
-                id,
-                app,
-                owner,
-                hub,
-                class,
+            claim_prewarmed(&state, &request, class).await
+        }
+        _ => None,
+    };
+    let opened = match prewarmed {
+        Some(opened) => opened,
+        None => {
+            let spec = ShellSpec {
+                owner: Arc::from(webview.label()),
+                class: Some(class),
                 cols,
                 rows,
                 cwd,
                 workspace,
                 blocks,
                 shell,
-                control_env,
-                remote_pty,
-                colors,
                 pane_id,
-            )
-            .map(|session| (session, credential, pending_credential))
-        })
-        .await
-        .map_err(|e| {
-            log::error!("pty_open join failed: {e}");
-            e.to_string()
-        })?
-        .map_err(|e| {
-            log::error!("pty_open failed: {e}");
-            e
-        })?;
+                remote,
+                colors,
+            };
+            let opener = app.clone();
+            tauri::async_runtime::spawn_blocking(move || open_shell(&opener, spec))
+                .await
+                .map_err(|e| {
+                    log::error!("pty_open join failed: {e}");
+                    e.to_string()
+                })?
+                .map_err(|e| {
+                    log::error!("pty_open failed: {e}");
+                    e
+                })?
+        }
+    };
+    let OpenedShell {
+        id,
+        session,
+        credential,
+        pending_credential,
+    } = opened;
     state.sessions.write().unwrap().insert(id, session);
     if let Some(env) = credential {
         control.activate_shell(
             &env,
             id,
-            &crate::modules::agent_events::TauriAgentHost(&control_app),
+            &crate::modules::agent_events::TauriAgentHost(&app),
         );
     }
     drop(pending_credential);
@@ -617,7 +736,7 @@ mod tests {
                 id,
                 owner: Arc::from(owner),
                 hub: state.hub.clone(),
-                class: PresentationClass::Hidden,
+                class: Some(PresentationClass::Hidden),
                 signal: Arc::new(|_| {}),
                 notify: Arc::new(|_| {}),
                 pane_id,

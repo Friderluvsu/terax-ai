@@ -249,6 +249,8 @@ pub fn run() {
             if let Err(error) = control::start(_app.handle().clone(), control_for_setup.clone()) {
                 log::warn!("could not start Terax control server: {error}");
             }
+            #[cfg(unix)]
+            pty::prewarm::start(_app.handle());
             #[cfg(target_os = "macos")]
             if let Some(main) = _app.get_webview_window("main") {
                 let handle = _app.handle().clone();
@@ -294,7 +296,7 @@ pub fn run() {
         .manage(fs::assets::AssetGrants::default())
         .manage(git::watch::GitWatchState::default())
         .manage(history::HistoryState::default())
-        .manage(modules::fonts::FontsState::default())
+        .manage(modules::fonts::FontsState::prewarmed())
         .manage(lsp::LspState::default())
         .manage(preview::PreviewState::default())
         .manage(remote::RemoteState::default())
@@ -315,6 +317,7 @@ pub fn run() {
             scripts::script_launch_info,
             scripts::script_make_executable,
             pty::pty_open,
+            pty::prewarm::pty_remember,
             pty::pty_write,
             pty::pty_stream_open,
             pty::pty_set_presentation,
@@ -474,8 +477,7 @@ pub fn run() {
             remote::ssh_disconnect,
             remote::ssh_home,
             remote::ssh_resolve,
-            modules::fonts::fonts_resolve,
-            modules::fonts::fonts_nerd_fallback,
+            modules::fonts::fonts_plan,
             modules::fonts::font_read,
             net::ai_http_stream,
             net::ai_http_cancel,

@@ -63,6 +63,8 @@ type Piece = {
   start: number;
   /** Glyph and color per cell; empty cells for erased text. */
   readonly cells: Uint32Array;
+  /** The rising copy and its glyphs and colors; null for a bare cover or erased text. */
+  copy: { readonly element: HTMLElement; look: Uint32Array } | null;
 };
 
 type State = {
@@ -296,6 +298,38 @@ function cellsOf(grid: Grid, row: number, start: number, end: number) {
   return cells;
 }
 
+/** Glyph (which carries the style) and color of cells `[start, end)` of a row. */
+function lookOf(grid: Grid, row: number, start: number, end: number) {
+  const from = row * grid.cols + start;
+  const to = row * grid.cols + end;
+  const look = new Uint32Array((end - start) * 2);
+  look.set(grid.glyphs.subarray(from, to));
+  look.set(grid.foregrounds.subarray(from, to), end - start);
+  return look;
+}
+
+/**
+ * A shell prints what is typed in the default color and highlights it a moment later. The
+ * copy takes that over, or it would show the old color over the new one until it is gone.
+ */
+function restyle(state: State, piece: Piece, grid: Grid): void {
+  const { copy, row, start } = piece;
+  if (!copy) return;
+  const end = start + piece.cells.length / 2;
+  const look = lookOf(grid, row, start, end);
+  if (look.every((word, index) => word === copy.look[index])) return;
+  copy.look = look;
+  const base = row * grid.cols;
+  const spans = copyText(
+    state,
+    grid.glyphs,
+    (cell) => grid.foregrounds[cell],
+    base + start,
+    base + end,
+  );
+  if (spans) copy.element.replaceChildren(...spans.map(spanElement));
+}
+
 /** The same letter, whatever its style: a word may turn bold as it lands. */
 function sameLetter(state: State, a: number, b: number): boolean {
   if (a === b) return true;
@@ -346,12 +380,14 @@ function followText(
       element.remove();
       continue;
     }
-    if (place.row === piece.row && place.offset === 0) continue;
-    const { style } = element;
-    style.top = `${Number.parseFloat(style.top) + (place.row - piece.row) * cell.height}px`;
-    style.left = `${start * cell.width}px`;
-    piece.row = place.row;
-    piece.start = start;
+    if (place.row !== piece.row || place.offset !== 0) {
+      const { style } = element;
+      style.top = `${Number.parseFloat(style.top) + (place.row - piece.row) * cell.height}px`;
+      style.left = `${start * cell.width}px`;
+      piece.row = place.row;
+      piece.start = start;
+    }
+    restyle(state, piece, grid);
   }
 }
 
@@ -436,17 +472,19 @@ function copyText(
   return spans;
 }
 
+function spanElement({ text, color, style }: Span): HTMLElement {
+  const span = document.createElement("span");
+  span.textContent = text;
+  span.style.color = rgba(color);
+  if (style & 1) span.style.fontWeight = "bold";
+  if (style & 2) span.style.fontStyle = "italic";
+  return span;
+}
+
 function textElement(spans: readonly Span[], style: string): HTMLElement {
   const element = document.createElement("span");
   element.style.cssText = style;
-  for (const { text, color, style } of spans) {
-    const span = document.createElement("span");
-    span.textContent = text;
-    span.style.color = rgba(color);
-    if (style & 1) span.style.fontWeight = "bold";
-    if (style & 2) span.style.fontStyle = "italic";
-    element.append(span);
-  }
+  element.append(...spans.map(spanElement));
   return element;
 }
 
@@ -467,6 +505,7 @@ function show(
     length: number,
     spans: Span[] | null,
     background: string,
+    rising: boolean,
   ) => {
     const box = document.createElement("div");
     box.style.cssText = `position:absolute;overflow:hidden;left:${start * width}px;top:${row * height - host.shiftY}px;width:${length * width}px;height:${height}px;background:${background}`;
@@ -477,6 +516,10 @@ function show(
       row,
       start,
       cells: cellsOf(grid, row, start, start + length),
+      copy:
+        rising && text
+          ? { element: text, look: lookOf(grid, row, start, start + length) }
+          : null,
     });
     return { box, text };
   };
@@ -502,7 +545,14 @@ function show(
       base + start,
       base + end,
     );
-    const { box, text } = add(row, start, end - start, spans, rgba(background));
+    const { box, text } = add(
+      row,
+      start,
+      end - start,
+      spans,
+      rgba(background),
+      true,
+    );
     starts.push(() => {
       const timing = { duration: RISE_MS, delay, fill: "both" } as const;
       text?.animate(
@@ -552,7 +602,14 @@ function show(
     for (const { row, start, glyphs, foreground } of change.vanished) {
       const spans = copyText(state, glyphs, () => foreground, 0, glyphs.length);
       if (!spans) continue;
-      const { box, text } = add(row, start, glyphs.length, spans, "none");
+      const { box, text } = add(
+        row,
+        start,
+        glyphs.length,
+        spans,
+        "none",
+        false,
+      );
       starts.push(() => {
         const sink = text?.animate(
           [

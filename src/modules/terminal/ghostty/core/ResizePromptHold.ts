@@ -22,6 +22,12 @@ export const RESIZE_PROMPT_HOLD_MS = 70;
  * never delayed. It only engages at a shell prompt (tracked from the OSC 133 events) outside
  * the alternate screen, so applications that redraw on their own are untouched.
  */
+/**
+ * How long a further resize waits for that redraw. Longer than the hold above: a late resize
+ * is barely noticed, while one that overtakes the redraw leaves a second copy of the prompt.
+ */
+export const RESIZE_REDRAW_WAIT_MS = 250;
+
 let benchHoldSeq = 0;
 
 export class ResizePromptHold {
@@ -30,6 +36,8 @@ export class ResizePromptHold {
   private atPrompt = false;
   private holding = false;
   private timer: ReturnType<typeof setTimeout> | null = null;
+  private redrawTimer: ReturnType<typeof setTimeout> | null = null;
+  private afterRedraw: (() => void) | null = null;
 
   constructor(
     private readonly release: () => void,
@@ -50,8 +58,26 @@ export class ResizePromptHold {
     return this.erasedPrompt;
   }
 
+  /**
+   * True while the shell still owes the redraw of the last resize; `next` then runs once it
+   * is done (only the newest one). The shell draws for the size it was told about, so another
+   * size applied before that text arrives would wrap it differently than the shell assumes.
+   */
+  deferUntilRedrawn(next: () => void): boolean {
+    if (this.redrawTimer === null) return false;
+    this.afterRedraw = next;
+    return true;
+  }
+
   /** The model's grid just changed size. */
   resized(alternateScreen: boolean): void {
+    if (this.atPrompt && !alternateScreen) {
+      if (this.redrawTimer !== null) globalThis.clearTimeout(this.redrawTimer);
+      this.redrawTimer = globalThis.setTimeout(
+        () => this.redrawn(),
+        RESIZE_REDRAW_WAIT_MS,
+      );
+    }
     if (this.holding || !this.atPrompt || alternateScreen) return;
     this.erasedPrompt = true;
     if (__TERAX_BENCH__) {
@@ -73,12 +99,14 @@ export class ResizePromptHold {
         return;
       case "prompt-end":
         this.atPrompt = true;
+        this.redrawn();
         this.finish();
         return;
       case "end-of-input":
       case "end-of-command":
       case "screen-cleared":
         this.atPrompt = false;
+        this.redrawn();
         this.finish();
         return;
       default:
@@ -87,10 +115,20 @@ export class ResizePromptHold {
   }
 
   dispose(): void {
+    this.afterRedraw = null;
+    this.redrawn();
     this.clearTimer();
     this.erasedPrompt = false;
     this.holding = false;
     this.atPrompt = false;
+  }
+
+  private redrawn(): void {
+    if (this.redrawTimer !== null) globalThis.clearTimeout(this.redrawTimer);
+    this.redrawTimer = null;
+    const next = this.afterRedraw;
+    this.afterRedraw = null;
+    next?.();
   }
 
   private finish(redrawn = true): void {

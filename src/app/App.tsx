@@ -1,4 +1,11 @@
 import {
+  HeaderSkeleton,
+  SidebarSkeleton,
+  StatusBarSkeleton,
+} from "@/app/components/LaunchSkeleton";
+import { useLaunchReveal } from "@/lib/useLaunchReveal";
+import { preloadFileIcons } from "@/modules/explorer/lib/iconResolver";
+import {
   ResizableHandle,
   ResizablePanel,
   ResizablePanelGroup,
@@ -293,19 +300,14 @@ export default function App() {
 
   const workspaceEnv = useWorkspaceEnvStore((s) => s.env);
   const setWorkspaceEnv = useWorkspaceEnvStore((s) => s.setEnv);
-  const {
-    home,
-    launchCwd,
-    launchCwdResolved,
-    switchWorkspace,
-    adoptWorkspaceEnv,
-  } = useWorkspaceSwitcher({
-    tabsRef,
-    workspaceEnv,
-    setWorkspaceEnv,
-    resetWorkspace,
-    clearWorkspaceState,
-  });
+  const { home, launchCwd, switchWorkspace, adoptWorkspaceEnv } =
+    useWorkspaceSwitcher({
+      tabsRef,
+      workspaceEnv,
+      setWorkspaceEnv,
+      resetWorkspace,
+      clearWorkspaceState,
+    });
 
   const activeSpaceId = useSpaces((s) => s.activeId);
   const spacesHydrated = useSpaces((s) => s.hydrated);
@@ -328,7 +330,6 @@ export default function App() {
   );
 
   useSpacesBoot({
-    ready: launchCwdResolved,
     launchCwd,
     home,
     allocId,
@@ -1042,7 +1043,6 @@ export default function App() {
       activeTerminalLeafCwd,
       explorerRoot,
       launchCwd,
-      launchCwdResolved,
       home,
       sidebarView,
       sidebarCollapsed,
@@ -1730,7 +1730,7 @@ export default function App() {
     activeSpaceIdRef,
   });
   useControlBridge({
-    ready: spacesHydrated && launchCwdResolved,
+    ready: spacesHydrated,
     tabsRef,
     activeTabIdRef: activeIdRef,
     activeSpaceIdRef,
@@ -1779,6 +1779,12 @@ export default function App() {
     terminalRefs,
   });
 
+  const launched = useLaunchReveal(() =>
+    sidebarView === "explorer" && !sidebarCollapsed
+      ? preloadFileIcons()
+      : Promise.resolve(),
+  );
+
   const shell = (
     <ThemeProvider>
       <TooltipProvider>
@@ -1801,7 +1807,9 @@ export default function App() {
           </Suspense>
         )}
         <div className="relative flex h-screen flex-col overflow-hidden bg-frame text-foreground">
-          {!zenMode && (
+          {zenMode ? null : !launched ? (
+            <div data-tauri-drag-region className="h-10 shrink-0" />
+          ) : (
             <Header
               tabs={spaceTabs}
               activeId={activeId}
@@ -1861,76 +1869,87 @@ export default function App() {
                   persistSidebarCollapsed(size.inPixels <= 0);
                 }}
               >
-                <div className="h-full min-h-0 pl-2 pr-0.5">
-                  <div className="terax-pane flex h-full min-h-0 flex-col">
-                    <div
-                      key={sidebarView}
-                      className="min-h-0 flex-1 terax-panel-in"
-                    >
-                      {sidebarView === "explorer" &&
-                      sshHost &&
-                      !sshConnected ? (
-                        <div className="flex h-full items-center justify-center px-4 text-center text-xs text-muted-foreground">
-                          Sign in to {sshHost} in the terminal. The file tree
-                          loads once the connection is ready.
-                        </div>
-                      ) : sidebarView === "explorer" ? (
-                        <FileExplorer
-                          ref={explorerRef}
-                          rootPath={explorerRoot}
-                          gitStatus={
-                            explorerGitDecorations ? sourceControl.status : null
-                          }
-                          activeFilePath={explorerActiveFilePath}
-                          onOpenFile={handleOpenFile}
-                          onOpenPreview={handleOpenPreview}
-                          onPathRenamed={handleExplorerPathRenamed}
-                          onPathsDeleted={handlePathsDeleted}
-                          canReplacePath={canReplaceExplorerPath}
-                          onRevealInTerminal={cdInNewTab}
-                          onRunScript={
-                            workspaceEnv.kind === "local"
-                              ? runScriptInNewTab
-                              : undefined
-                          }
-                          onOpenInSourceControl={
-                            handleOpenRepositoryInSourceControl
-                          }
-                          onOpenGitHistory={handleOpenGitHistoryForPath}
-                          onAttachToAgent={handleAttachFileToAgent}
-                          pathDropTarget={terminalPathDropTarget}
-                          visible={!sidebarCollapsed}
-                        />
-                      ) : sidebarView === "agents" ? (
-                        <Suspense fallback={null}>
-                          <AgentsPanel
-                            tabs={tabs}
-                            activeId={activeId}
-                            visible={!sidebarCollapsed}
-                            onActivate={onActivateAgent}
-                            onActivateLocal={onActivateLocalAgent}
-                          />
+                <div className="terax-sidebar-body h-full min-h-0 pl-2 pr-0.5">
+                  <div className="terax-pane relative flex h-full min-h-0 flex-col">
+                    <SidebarSkeleton launched={launched} />
+                    {launched ? (
+                      <>
+                        {/* Outside the animated box, which so enters with its content. */}
+                        <Suspense
+                          key={sidebarView}
+                          fallback={<div className="min-h-0 flex-1" />}
+                        >
+                          <div
+                            data-view={sidebarView}
+                            className="min-h-0 flex-1 terax-panel-in"
+                          >
+                            {sidebarView === "explorer" &&
+                            sshHost &&
+                            !sshConnected ? (
+                              <div className="flex h-full items-center justify-center px-4 text-center text-xs text-muted-foreground">
+                                Sign in to {sshHost} in the terminal. The file
+                                tree loads once the connection is ready.
+                              </div>
+                            ) : sidebarView === "explorer" ? (
+                              <FileExplorer
+                                ref={explorerRef}
+                                rootPath={explorerRoot}
+                                gitStatus={
+                                  explorerGitDecorations
+                                    ? sourceControl.status
+                                    : null
+                                }
+                                activeFilePath={explorerActiveFilePath}
+                                onOpenFile={handleOpenFile}
+                                onOpenPreview={handleOpenPreview}
+                                onPathRenamed={handleExplorerPathRenamed}
+                                onPathsDeleted={handlePathsDeleted}
+                                canReplacePath={canReplaceExplorerPath}
+                                onRevealInTerminal={cdInNewTab}
+                                onRunScript={
+                                  workspaceEnv.kind === "local"
+                                    ? runScriptInNewTab
+                                    : undefined
+                                }
+                                onOpenInSourceControl={
+                                  handleOpenRepositoryInSourceControl
+                                }
+                                onOpenGitHistory={handleOpenGitHistoryForPath}
+                                onAttachToAgent={handleAttachFileToAgent}
+                                pathDropTarget={terminalPathDropTarget}
+                                visible={!sidebarCollapsed}
+                              />
+                            ) : sidebarView === "agents" ? (
+                              <AgentsPanel
+                                tabs={tabs}
+                                activeId={activeId}
+                                visible={!sidebarCollapsed}
+                                onActivate={onActivateAgent}
+                                onActivateLocal={onActivateLocalAgent}
+                              />
+                            ) : (
+                              <SourceControlPanel
+                                open
+                                sourceControl={sourceControl}
+                                onOpenDiff={openGitDiffTab}
+                                onOpenGitGraph={openGitGraphFromContext}
+                                onOpenFile={handleOpenFile}
+                                onNavigateToPath={cdInNewTab}
+                                repositoryTarget={sourceControlRepositoryTarget}
+                                onFollowRepositoryContext={
+                                  handleFollowRepositoryContext
+                                }
+                              />
+                            )}
+                          </div>
                         </Suspense>
-                      ) : (
-                        <SourceControlPanel
-                          open
-                          sourceControl={sourceControl}
-                          onOpenDiff={openGitDiffTab}
-                          onOpenGitGraph={openGitGraphFromContext}
-                          onOpenFile={handleOpenFile}
-                          onNavigateToPath={cdInNewTab}
-                          repositoryTarget={sourceControlRepositoryTarget}
-                          onFollowRepositoryContext={
-                            handleFollowRepositoryContext
-                          }
+                        <SidebarRail
+                          activeView={sidebarView}
+                          onSelectView={persistSidebarView}
+                          changedCount={sourceControl.changedCount}
                         />
-                      )}
-                    </div>
-                    <SidebarRail
-                      activeView={sidebarView}
-                      onSelectView={persistSidebarView}
-                      changedCount={sourceControl.changedCount}
-                    />
+                      </>
+                    ) : null}
                   </div>
                 </div>
               </ResizablePanel>
@@ -1985,7 +2004,9 @@ export default function App() {
             </ResizablePanelGroup>
           </main>
 
-          {!zenMode && (
+          {zenMode ? null : !launched ? (
+            <div className="h-8 shrink-0" />
+          ) : (
             <StatusBar
               cwd={activeCwd}
               filePath={activeFilePath}
@@ -2004,6 +2025,12 @@ export default function App() {
             />
           )}
 
+          {!zenMode && (
+            <>
+              <HeaderSkeleton launched={launched} />
+              <StatusBarSkeleton launched={launched} />
+            </>
+          )}
           <WindowVibrancyBridge />
           {IS_MAC ? <LivePageResizeBridge /> : null}
           <WindowActivityBridge
@@ -2056,54 +2083,58 @@ export default function App() {
             <TabSwitcherHud tabs={spaceTabs} state={switcherState} />
           )}
 
-          <CommandPalette
-            open={commandPaletteOpen}
-            onOpenChange={setCommandPaletteOpen}
-            initialMode={paletteInitialMode}
-            commandItems={commandPaletteItems}
-            workspaceRoot={explorerRoot}
-            onOpenContentHit={openContentHit}
-            onOpenFile={openPaletteFile}
-            insertCommand={insertHistoryCommand}
-          />
+          {launched ? (
+            <>
+              <CommandPalette
+                open={commandPaletteOpen}
+                onOpenChange={setCommandPaletteOpen}
+                initialMode={paletteInitialMode}
+                commandItems={commandPaletteItems}
+                workspaceRoot={explorerRoot}
+                onOpenContentHit={openContentHit}
+                onOpenFile={openPaletteFile}
+                insertCommand={insertHistoryCommand}
+              />
 
-          <NewEditorDialog
-            open={newEditorOpen}
-            onOpenChange={setNewEditorOpen}
-            rootPath={explorerRoot ?? home}
-            onCreated={(path) => openFileTab(path)}
-          />
+              <NewEditorDialog
+                open={newEditorOpen}
+                onOpenChange={setNewEditorOpen}
+                rootPath={explorerRoot ?? home}
+                onCreated={(path) => openFileTab(path)}
+              />
 
-          {!FORK_UPDATER_DISABLED && <UpdaterDialog />}
+              {!FORK_UPDATER_DISABLED && <UpdaterDialog />}
 
-          <ScriptQuarantineDialog
-            path={quarantinePath}
-            onAnswer={answerQuarantine}
-          />
+              <ScriptQuarantineDialog
+                path={quarantinePath}
+                onAnswer={answerQuarantine}
+              />
 
-          <CloseDialogs
-            tabs={tabs}
-            pendingCloseTab={pendingCloseTab}
-            onCancelClose={cancelClose}
-            onConfirmClose={confirmClose}
-            onSaveClose={() => void saveAndClose()}
-            pendingSpaceDelete={pendingSpaceDelete}
-            onCancelSpaceDelete={cancelSpaceDelete}
-            onConfirmSpaceDelete={confirmSpaceDelete}
-            pendingTerminalCloseTab={pendingTerminalCloseTab}
-            onCancelTerminalClose={cancelTerminalClose}
-            onConfirmTerminalClose={confirmTerminalClose}
-            pendingDeleteTabs={pendingDeleteTabs}
-            onCancelDeleteClose={cancelDeleteClose}
-            onConfirmDeleteClose={confirmDeleteClose}
-            pendingCloseMany={pendingCloseMany}
-            closeManyConfirming={closeManyConfirming}
-            onCancelCloseMany={cancelCloseMany}
-            onConfirmCloseMany={confirmCloseMany}
-            pendingAppClose={pendingAppClose}
-            onCancelAppClose={cancelAppClose}
-            onConfirmAppClose={confirmAppClose}
-          />
+              <CloseDialogs
+                tabs={tabs}
+                pendingCloseTab={pendingCloseTab}
+                onCancelClose={cancelClose}
+                onConfirmClose={confirmClose}
+                onSaveClose={() => void saveAndClose()}
+                pendingSpaceDelete={pendingSpaceDelete}
+                onCancelSpaceDelete={cancelSpaceDelete}
+                onConfirmSpaceDelete={confirmSpaceDelete}
+                pendingTerminalCloseTab={pendingTerminalCloseTab}
+                onCancelTerminalClose={cancelTerminalClose}
+                onConfirmTerminalClose={confirmTerminalClose}
+                pendingDeleteTabs={pendingDeleteTabs}
+                onCancelDeleteClose={cancelDeleteClose}
+                onConfirmDeleteClose={confirmDeleteClose}
+                pendingCloseMany={pendingCloseMany}
+                closeManyConfirming={closeManyConfirming}
+                onCancelCloseMany={cancelCloseMany}
+                onConfirmCloseMany={confirmCloseMany}
+                pendingAppClose={pendingAppClose}
+                onCancelAppClose={cancelAppClose}
+                onConfirmAppClose={confirmAppClose}
+              />
+            </>
+          ) : null}
         </div>
       </TooltipProvider>
     </ThemeProvider>

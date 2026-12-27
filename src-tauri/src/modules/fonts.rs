@@ -12,6 +12,8 @@ const MAX_FILE_BYTES: u64 = 50 * 1024 * 1024;
 const MAX_TTC_FACES: u32 = 64;
 const MAX_TABLE_BYTES: u64 = 64 * 1024;
 const MAX_DIR_TABLES: usize = 256;
+/// Each font costs a few small reads, so the scan waits on the disk, not the CPU.
+const SCAN_THREADS: usize = 4;
 
 const NERD_FONT_CANDIDATES: &[&str] = &[
     "JetBrainsMono Nerd Font",
@@ -64,9 +66,30 @@ pub struct Resolved {
     pub faces: Vec<FaceInfo>,
 }
 
+/// The fonts a terminal loads for a font setting.
+#[derive(Debug, Serialize, PartialEq, Eq)]
+pub struct FontPlan {
+    /// The family the user named, when it is installed.
+    pub named: Option<Resolved>,
+    /// An installed Nerd Font for the icons the named one lacks.
+    pub nerd: Option<Resolved>,
+}
+
 #[derive(Default)]
 pub struct FontsState {
-    index: OnceCell<Arc<FontIndex>>,
+    index: Arc<OnceCell<Arc<FontIndex>>>,
+}
+
+impl FontsState {
+    /// Scans while the webview starts: the first terminal needs the index right away.
+    pub fn prewarmed() -> Self {
+        let state = Self::default();
+        let cell = state.index.clone();
+        tauri::async_runtime::spawn(async move {
+            let _ = init_index(&cell).await;
+        });
+        state
+    }
 }
 
 fn u16_at(d: &[u8], o: usize) -> Option<u16> {
@@ -284,22 +307,30 @@ pub fn scan_dirs(dirs: &[PathBuf]) -> FontIndex {
     for d in dirs {
         collect_files(d, 0, &mut files);
     }
-    let mut faces = Vec::new();
-    for path in files {
-        let Ok(mut file) = fs::File::open(&path) else {
-            continue;
-        };
-        // FontFace(ArrayBuffer) renders only the first face of a collection.
-        for m in read_faces(&mut file).into_iter().take(1) {
-            faces.push(IndexedFace {
-                path: path.clone(),
-                family: m.family,
-                weight: m.weight,
-                italic: m.italic,
-            });
-        }
-    }
+    let chunk = files.len().div_ceil(SCAN_THREADS).max(1);
+    let faces = std::thread::scope(|scope| {
+        let workers: Vec<_> = files
+            .chunks(chunk)
+            .map(|paths| scope.spawn(move || paths.iter().filter_map(index_file).collect()))
+            .collect();
+        workers
+            .into_iter()
+            .flat_map(|worker| worker.join().unwrap_or_else(|_| Vec::new()))
+            .collect()
+    });
     FontIndex { faces }
+}
+
+fn index_file(path: &PathBuf) -> Option<IndexedFace> {
+    let mut file = fs::File::open(path).ok()?;
+    // FontFace(ArrayBuffer) renders only the first face of a collection.
+    let face = read_faces(&mut file).into_iter().next()?;
+    Some(IndexedFace {
+        path: path.clone(),
+        family: face.family,
+        weight: face.weight,
+        italic: face.italic,
+    })
 }
 
 fn compact(s: &str) -> String {
@@ -364,6 +395,13 @@ impl FontIndex {
             .min_by_key(|f| (!f.to_lowercase().contains("nerd font mono"), f.clone()))
     }
 
+    pub fn plan(&self, family: Option<&str>) -> FontPlan {
+        FontPlan {
+            named: family.and_then(|name| self.resolve(name)),
+            nerd: self.nerd_fallback().and_then(|name| self.resolve(&name)),
+        }
+    }
+
     fn path_for(&self, id: u32) -> Option<&Path> {
         self.faces.get(id as usize).map(|f| f.path.as_path())
     }
@@ -389,31 +427,26 @@ pub fn system_font_dirs() -> Vec<PathBuf> {
 }
 
 async fn index(state: &FontsState) -> Result<Arc<FontIndex>, String> {
-    state
-        .index
-        .get_or_try_init(|| async {
-            tauri::async_runtime::spawn_blocking(|| Arc::new(scan_dirs(&system_font_dirs())))
-                .await
-                .map_err(|e| e.to_string())
-        })
-        .await
-        .cloned()
+    init_index(&state.index).await
 }
 
-#[tauri::command]
-pub async fn fonts_resolve(
-    state: tauri::State<'_, FontsState>,
-    family: String,
-) -> Result<Option<Resolved>, String> {
-    let idx = index(&state).await?;
-    Ok(idx.resolve(&family))
+async fn init_index(cell: &OnceCell<Arc<FontIndex>>) -> Result<Arc<FontIndex>, String> {
+    cell.get_or_try_init(|| async {
+        tauri::async_runtime::spawn_blocking(|| Arc::new(scan_dirs(&system_font_dirs())))
+            .await
+            .map_err(|e| e.to_string())
+    })
+    .await
+    .cloned()
 }
 
+/// Both answers in one round trip: at startup each one waits behind the first render.
 #[tauri::command]
-pub async fn fonts_nerd_fallback(
+pub async fn fonts_plan(
     state: tauri::State<'_, FontsState>,
-) -> Result<Option<String>, String> {
-    Ok(index(&state).await?.nerd_fallback())
+    family: Option<String>,
+) -> Result<FontPlan, String> {
+    Ok(index(&state).await?.plan(family.as_deref()))
 }
 
 #[tauri::command]
@@ -640,6 +673,18 @@ mod tests {
             Some("JetBrainsMono Nerd Font Mono")
         );
         assert!(FontIndex::default().nerd_fallback().is_none());
+    }
+
+    #[test]
+    fn a_plan_names_the_family_and_a_nerd_font() {
+        let dir = tempfile::tempdir().unwrap();
+        let idx = indexed(dir.path());
+        let plan = idx.plan(Some("jetbrains mono"));
+        assert_eq!(plan.named.unwrap().family, "JetBrains Mono");
+        assert_eq!(plan.nerd.unwrap().family, "JetBrainsMono Nerd Font Mono");
+        assert_eq!(idx.plan(None).named, None);
+        assert_eq!(idx.plan(Some("Missing")).named, None);
+        assert_eq!(FontIndex::default().plan(Some("x")).nerd, None);
     }
 
     #[test]

@@ -141,6 +141,8 @@ export interface GhosttyTerminalModelApi extends TerminalModel {
   consumeGpuFrame(options?: GhosttyGpuFrameOptions): GhosttyGpuFrame;
   renderCells(): TerminalCellReader;
   presentationSuppressed(): boolean;
+  /** True when a resize has to wait for the shell to redraw its prompt; `next` runs then. */
+  deferResize?(next: () => void): boolean;
   deferPresentation(): boolean;
   /** App lab only: a resize erased the prompt and the shell has not printed it again. */
   promptErased?(): boolean;

@@ -127,7 +127,7 @@ export function useSidebarPanel(
       const width = panel.getSize().inPixels;
       if (width > 0) sidebarWidthRef.current = width;
     }
-    slideSidebar(collapsed);
+    slideSidebar(collapsed, sidebarWidthRef.current);
     if (collapsed) panel.collapse();
     else panel.resize(`${sidebarWidthRef.current}px`);
   }, []);

@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 
 type FaceInfo = { id: number; weight: number; italic: boolean };
 type Resolved = { family: string; faces: FaceInfo[] };
+type FontPlan = { named: Resolved | null; nerd: Resolved | null };
 
 export type UserFontInfo = { family: string | null; nerd: string | null };
 
@@ -53,12 +54,8 @@ async function loadFamily(
   weights: number[],
   loaded: { count: number },
 ): Promise<boolean> {
-  let ok = false;
-  for (const face of pickFaces(faces, weights)) {
-    if (loadedFaces.has(face.id)) {
-      ok = true;
-      continue;
-    }
+  const load = async (face: FaceInfo): Promise<boolean> => {
+    if (loadedFaces.has(face.id)) return true;
     try {
       const bytes = await invoke<ArrayBuffer>("font_read", { id: face.id });
       const font = new FontFace(family, bytes, {
@@ -69,12 +66,28 @@ async function loadFamily(
       document.fonts.add(font);
       loadedFaces.add(face.id);
       loaded.count += 1;
-      ok = true;
+      return true;
     } catch {
-      /* keep the current stack */
+      return false; // keep the current stack
     }
-  }
-  return ok;
+  };
+  const results = await Promise.all(pickFaces(faces, weights).map(load));
+  return results.includes(true);
+}
+
+const plans = new Map<string, Promise<FontPlan>>();
+
+/** Which installed fonts serve this setting; asked once per family. */
+export function planUserFonts(pref: string): Promise<FontPlan> {
+  const name = pref.trim().replace(/['"]/g, "");
+  const known = plans.get(name);
+  if (known) return known;
+  const plan = invoke<FontPlan>("fonts_plan", {
+    family: name && !name.includes(",") ? name : null,
+  });
+  plans.set(name, plan);
+  plan.catch(() => plans.delete(name));
+  return plan;
 }
 
 async function run(
@@ -88,26 +101,19 @@ async function run(
   if (Number.isFinite(w) && !wanted.includes(w)) wanted.push(w);
   const info: UserFontInfo = { family: null, nerd: null };
 
-  let nerd: string | null = null;
-  if (name && !name.includes(",")) {
-    const r = await invoke<Resolved | null>("fonts_resolve", { family: name });
-    if (r && (await loadFamily(r.family, r.faces, wanted, loaded))) {
-      info.family = r.family;
-      if (/nerd font/i.test(r.family)) nerd = r.family;
-    }
-  }
-  if (!nerd) {
-    const fallback = await invoke<string | null>("fonts_nerd_fallback");
-    if (fallback) {
-      const r = await invoke<Resolved | null>("fonts_resolve", {
-        family: fallback,
-      });
-      if (r && (await loadFamily(r.family, r.faces, [400, 700], loaded))) {
-        nerd = r.family;
-        if (!name) info.family = r.family;
-      }
-    }
-  }
+  const plan = await planUserFonts(pref);
+  const load = async (font: Resolved | null, weights: number[]) =>
+    font && (await loadFamily(font.family, font.faces, weights, loaded))
+      ? font.family
+      : null;
+  const namedIsNerd = /nerd font/i.test(plan.named?.family ?? "");
+  const loadNerd = () => load(plan.nerd, [400, 700]);
+  const [named, fallback] = await Promise.all([
+    load(plan.named, wanted),
+    namedIsNerd ? null : loadNerd(),
+  ]);
+  const nerd = namedIsNerd ? (named ?? (await loadNerd())) : fallback;
+  info.family = named ?? (name ? null : nerd);
   info.nerd = nerd;
   infos.set(keyOf(pref, weight), info);
 }

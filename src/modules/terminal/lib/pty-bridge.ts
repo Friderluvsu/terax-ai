@@ -76,6 +76,12 @@ if (import.meta.hot) {
   });
 }
 
+/** Opens the shared output stream ahead of the first terminal. */
+export async function preparePtyTransport(): Promise<void> {
+  await ensureAgentActivityListener();
+  await outputHub().ensureStream();
+}
+
 export function ptyTransportDiagnostics() {
   return {
     hub: hub?.diagnostics() ?? null,
@@ -168,8 +174,7 @@ export async function openPty(
   const presentation =
     paneId === undefined ? undefined : leafPresentationClass(paneId);
   try {
-    await ensureAgentActivityListener();
-    await stream.ensureStream();
+    await preparePtyTransport();
     id = await invoke<number>("pty_open", {
       cols,
       rows,

@@ -17,7 +17,6 @@ type Params = {
   activeTerminalLeafCwd: string | null;
   explorerRoot: string | null;
   launchCwd: string | null;
-  launchCwdResolved: boolean;
   home: string | null;
   sidebarView: SidebarViewId;
   /** The sidebar panel is collapsed to 0 px (still mounted, not on screen). */
@@ -43,7 +42,6 @@ export function useSourceControlContext({
   activeTerminalLeafCwd,
   explorerRoot,
   launchCwd,
-  launchCwdResolved,
   home,
   sidebarView,
   sidebarCollapsed,
@@ -52,9 +50,7 @@ export function useSourceControlContext({
   cycleSidebarView,
   openCommitHistoryTab,
 }: Params) {
-  const workspaceFallbackPath = launchCwdResolved
-    ? (launchCwd ?? home ?? null)
-    : null;
+  const workspaceFallbackPath = launchCwd ?? home ?? null;
   const sourceControlContextPath = activeRepositoryContextPath({
     activeTab,
     activeTerminalLeafCwd,

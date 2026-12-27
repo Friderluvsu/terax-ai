@@ -9,7 +9,7 @@ import { SmartPhone01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { lazy, Suspense, useEffect, useState } from "react";
+import { type ComponentType, useEffect, useState } from "react";
 import {
   alertWarning,
   MOBILE_OFF,
@@ -19,10 +19,14 @@ import {
 } from "./lib/status";
 import { useMobileNativePrefs } from "./useMobileNativePrefs";
 
-const MobileAccessPanel = lazy(() => import("./MobileAccessPanel"));
+type PanelProps = {
+  status: MobileStatus;
+  onStatus: (status: MobileStatus) => void;
+};
 
 export function MobileAccessButton() {
   const [open, setOpen] = useState(false);
+  const [Panel, setPanel] = useState<ComponentType<PanelProps> | null>(null);
   const [status, setStatus] = useState<MobileStatus>(MOBILE_OFF);
   useMobileNativePrefs();
 
@@ -49,12 +53,25 @@ export function MobileAccessButton() {
     };
   }, []);
 
+  // The panel loads on first use, before it opens: opening first would show an empty box.
+  const changeOpen = async (next: boolean) => {
+    if (next && !Panel) {
+      const module = await import("./MobileAccessPanel").catch((error) => {
+        console.error("[terax] phone panel failed to load:", error);
+        return null;
+      });
+      if (!module) return;
+      setPanel(() => module.default);
+    }
+    setOpen(next);
+  };
+
   const live = status.running && status.tunnel.state === "ready";
   const warning = alertWarning(status);
   const label = warning ?? (live ? "Phone access is on" : "Phone access");
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover open={open} onOpenChange={(next) => void changeOpen(next)}>
       <PopoverTrigger asChild>
         <Button
           size="icon"
@@ -79,13 +96,14 @@ export function MobileAccessButton() {
       </PopoverTrigger>
       <PopoverContent
         align="end"
+        // The first control would take focus and open its tooltip by itself.
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          (event.currentTarget as HTMLElement).focus();
+        }}
         className="max-h-[calc(100vh-4rem)] w-80 gap-3 overflow-y-auto"
       >
-        {open && (
-          <Suspense fallback={<div className="h-40" />}>
-            <MobileAccessPanel status={status} onStatus={setStatus} />
-          </Suspense>
-        )}
+        {open && Panel && <Panel status={status} onStatus={setStatus} />}
       </PopoverContent>
     </Popover>
   );

@@ -247,15 +247,14 @@ export class WebGlCellRenderer {
     const changed = cols !== this.cols || rows !== this.rows;
     this.cols = cols;
     this.rows = rows;
-    const width = Math.max(1, cols * this.profile.metrics.deviceCellWidth);
-    const height = Math.max(1, rows * this.profile.metrics.deviceCellHeight);
+    const { width, height } = this.gridPixels();
     const backingStoreChanged = this.backingStore.stage(
       width,
       height,
       this.profile.scale,
       gesture,
     );
-    if (backingStoreChanged) this.viewportDirty = true;
+    if (changed || backingStoreChanged) this.viewportDirty = true;
     if (changed) this.resizeModel(cols, rows);
     const capacityChanged = deferCompaction
       ? false
@@ -264,6 +263,15 @@ export class WebGlCellRenderer {
       this.forceFullRedraw = true;
     }
     return changed || backingStoreChanged || capacityChanged;
+  }
+
+  /** The part of the canvas the cells cover, from its top left corner, in device pixels. */
+  private gridPixels(): { width: number; height: number } {
+    const metrics = this.profile?.metrics;
+    return {
+      width: Math.max(1, this.cols * (metrics?.deviceCellWidth ?? 0)),
+      height: Math.max(1, this.rows * (metrics?.deviceCellHeight ?? 0)),
+    };
   }
 
   render(frame: WebGlRendererFrame): boolean {
@@ -281,7 +289,15 @@ export class WebGlCellRenderer {
     const backingStoreChanged = this.backingStore.commit();
     if (backingStoreChanged) this.backingStoreResizeCount += 1;
     if (backingStoreChanged || this.viewportDirty) {
-      this.gl.viewport(0, 0, this.canvas.width, this.canvas.height);
+      // Cells are placed in fractions of the grid, and the canvas may be larger than it
+      // (`CanvasBackingStore`): drawing into all of it would stretch the text.
+      const grid = this.gridPixels();
+      this.gl.viewport(
+        0,
+        this.canvas.height - grid.height,
+        grid.width,
+        grid.height,
+      );
       this.viewportDirty = false;
       this.forceFullRedraw = true;
     }
@@ -485,8 +501,7 @@ export class WebGlCellRenderer {
     let rectanglesChanged = false;
     const first = Math.max(0, firstRow);
     const last = Math.min(this.rows - 1, lastRow);
-    const canvasWidth = this.canvas.width;
-    const canvasHeight = this.canvas.height;
+    const { width: gridWidth, height: gridHeight } = this.gridPixels();
     const viewportOrigin = frame.model.viewportOriginLine();
 
     for (let row = first; row <= last; row += 1) {
@@ -585,8 +600,8 @@ export class WebGlCellRenderer {
             ((flags & CellFlags.FAINT) !== 0 ? 0.5 : 1) *
               ((flags & CellFlags.BLINK) !== 0 ? -1 : 1),
             previousBackground !== background,
-            canvasWidth,
-            canvasHeight,
+            gridWidth,
+            gridHeight,
           );
         }
         previousBackground = background;
@@ -608,8 +623,8 @@ export class WebGlCellRenderer {
     foreground: number,
     alpha: number,
     clipLeft: boolean,
-    canvasWidth: number,
-    canvasHeight: number,
+    gridWidth: number,
+    gridHeight: number,
   ): void {
     let offsetX = glyph.originOffsetX;
     let width = glyph.width;
@@ -633,8 +648,8 @@ export class WebGlCellRenderer {
 
     this.glyphAttributes[index] = offsetX;
     this.glyphAttributes[index + 1] = glyph.originOffsetY;
-    this.glyphAttributes[index + 2] = width / canvasWidth;
-    this.glyphAttributes[index + 3] = glyph.height / canvasHeight;
+    this.glyphAttributes[index + 2] = width / gridWidth;
+    this.glyphAttributes[index + 3] = glyph.height / gridHeight;
     this.glyphAttributes[index + 4] = uvMinX;
     this.glyphAttributes[index + 5] = glyph.uvMinY;
     this.glyphAttributes[index + 6] = uvMaxX - uvMinX;
@@ -922,6 +937,7 @@ export class WebGlCellRenderer {
     const atlas = this.atlas;
     if (!resources || !profile || !atlas) return;
     const gl = this.gl;
+    const grid = this.gridPixels();
     const background = profile.theme.background;
     gl.disable(gl.DEPTH_TEST);
     gl.disable(gl.STENCIL_TEST);
@@ -955,11 +971,7 @@ export class WebGlCellRenderer {
       false,
       PROJECTION_MATRIX,
     );
-    gl.uniform2f(
-      resources.glyphProgram.resolution,
-      this.canvas.width,
-      this.canvas.height,
-    );
+    gl.uniform2f(resources.glyphProgram.resolution, grid.width, grid.height);
     atlas.bindAndUpload();
     gl.uniform1i(resources.glyphProgram.atlas, 0);
     gl.uniform1i(resources.glyphProgram.colorAtlas, 1);
@@ -983,12 +995,14 @@ export class WebGlCellRenderer {
     );
     const { deviceCellWidth: cellWidth, deviceCellHeight: cellHeight } =
       profile.metrics;
+    // The shader measures from the bottom of the canvas, below the grid's own viewport.
+    const spare = this.canvas.height - grid.height;
     gl.uniform4f(
       resources.glyphProgram.cursorBox,
       this.blockColumn * cellWidth,
-      this.blockRow * cellHeight,
+      this.blockRow * cellHeight - spare,
       (this.blockColumn + this.blockCount) * cellWidth,
-      (this.blockRow + 1) * cellHeight,
+      (this.blockRow + 1) * cellHeight - spare,
     );
     gl.uniform2f(resources.glyphProgram.cells, this.cols, this.rows);
     gl.uniform2f(

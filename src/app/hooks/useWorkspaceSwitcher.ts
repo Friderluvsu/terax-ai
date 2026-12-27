@@ -1,6 +1,7 @@
-import { type RefObject, useCallback, useEffect, useState } from "react";
+import { type RefObject, useCallback, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { homeDir } from "@tauri-apps/api/path";
+import { workspaceDirs } from "@/lib/workspaceDirs";
 import { native } from "@/modules/ai/lib/native";
 import { hasUnsavedEditorContent, type Tab } from "@/modules/tabs";
 import {
@@ -14,7 +15,7 @@ import {
 async function resolveEnvHome(env: WorkspaceEnv): Promise<string> {
   switch (env.kind) {
     case "local":
-      return (await homeDir()).replace(/\\/g, "/");
+      return workspaceDirs().home ?? (await homeDir()).replace(/\\/g, "/");
     case "wsl":
       return getWslHome(env.distro);
     case "ssh":
@@ -45,31 +46,8 @@ export function useWorkspaceSwitcher({
   resetWorkspace,
   clearWorkspaceState,
 }: Params) {
-  const [home, setHome] = useState<string | null>(null);
-  const [launchCwd, setLaunchCwd] = useState<string | null>(null);
-  const [launchCwdResolved, setLaunchCwdResolved] = useState(false);
-
-  useEffect(() => {
-    homeDir()
-      .then(async (p) => {
-        const normalized = p.replace(/\\/g, "/");
-        setHome(normalized);
-        try {
-          await native.workspaceAuthorize(normalized);
-        } catch {
-          // Bootstrap already authorizes home from Rust; ignore.
-        }
-      })
-      .catch(() => setHome(null));
-  }, []);
-
-  useEffect(() => {
-    native
-      .workspaceCurrentDir()
-      .then(setLaunchCwd)
-      .catch(() => setLaunchCwd(null))
-      .finally(() => setLaunchCwdResolved(true));
-  }, []);
+  const [home, setHome] = useState(() => workspaceDirs().home);
+  const [launchCwd, setLaunchCwd] = useState(() => workspaceDirs().cwd);
 
   const authorizeHome = useCallback(async (nextHome: string) => {
     setHome(nextHome);
@@ -129,7 +107,10 @@ export function useWorkspaceSwitcher({
         }
         return null;
       }
-      await authorizeHome(nextHome);
+      // Rust authorizes the local home at startup, so restoring a local space
+      // does not wait for it again.
+      const authorized = authorizeHome(nextHome);
+      if (env.kind !== "local") await authorized;
       return nextHome;
     },
     [setWorkspaceEnv, authorizeHome],
@@ -138,7 +119,6 @@ export function useWorkspaceSwitcher({
   return {
     home,
     launchCwd,
-    launchCwdResolved,
     switchWorkspace,
     adoptWorkspaceEnv,
   };

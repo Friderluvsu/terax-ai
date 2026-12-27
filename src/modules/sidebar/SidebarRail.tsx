@@ -1,3 +1,4 @@
+import { LAUNCH_ORDER_LAST } from "@/lib/launchOrder";
 import { cn } from "@/lib/utils";
 import { useAgentAttention } from "@/modules/agent-list";
 import {
@@ -47,8 +48,8 @@ export function SidebarRail({ activeView, onSelectView, changedCount }: Props) {
 
   return (
     <div
-      style={{ height: SIDEBAR_RAIL_HEIGHT }}
-      className="relative flex shrink-0 items-stretch gap-1 border-t border-border/60 bg-foreground/[0.025] px-1.5 py-1"
+      style={{ height: SIDEBAR_RAIL_HEIGHT, ...LAUNCH_ORDER_LAST }}
+      className="terax-launch-item relative flex shrink-0 items-stretch gap-1 border-t border-border/60 bg-foreground/[0.025] px-1.5 py-1"
     >
       {/* Slides between the three equal slots: 6 px padding, 4 px gaps. */}
       <span

@@ -8,15 +8,20 @@ import {
   type WorkspaceEnv,
   workspaceScopeKey,
 } from "@/modules/workspace";
-import { useEffect, useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 import { activeSpaceEnv, freshTabCwd } from "./activeSpace";
 import { envForSpace } from "./envForSpace";
 import { freshTerminalTab, hydrateTabs } from "./serialize";
-import { loadAll, type SpaceMeta, saveActiveId, saveSpacesList } from "./store";
+import {
+  type LoadedSpaces,
+  loadAll,
+  saveActiveId,
+  saveSpacesList,
+  type SpaceMeta,
+} from "./store";
 import { useSpaces } from "./useSpaces";
 
 type Params = {
-  ready: boolean;
   launchCwd: string | null;
   home: string | null;
   allocId: () => number;
@@ -62,8 +67,37 @@ export function uniqueCwds(
   return [...seen.values()];
 }
 
+/** Authorizes the terminals' folders; a shell may only start in an authorized one. */
+function authorizeCwds(tabs: Tab[], spaces: SpaceMeta[]): Promise<unknown> {
+  const { awaited, background } = splitBootAuthorizations(
+    uniqueCwds(tabs, (id) => envForSpace(id, spaces)),
+  );
+  for (const { cwd, env } of background)
+    void native.workspaceAuthorize(cwd, env).catch(() => {});
+  return Promise.allSettled(
+    awaited.map(({ cwd, env }) => native.workspaceAuthorize(cwd, env)),
+  );
+}
+
+type SavedSpaces = LoadedSpaces & { authorized: Promise<unknown> };
+
+async function loadSaved(): Promise<SavedSpaces> {
+  const loaded = await loadAll();
+  const tabs = loaded.spaces.flatMap(({ id }) =>
+    hydrateTabs(loaded.states.get(id)?.tabs ?? [], id, () => 0),
+  );
+  return { ...loaded, authorized: authorizeCwds(tabs, loaded.spaces) };
+}
+
+let preloaded: Promise<SavedSpaces> | null = null;
+
+/** Reads the saved tabs and authorizes their folders ahead of the boot that restores them. */
+export function preloadSpaces(): Promise<LoadedSpaces> {
+  preloaded ??= loadSaved();
+  return preloaded;
+}
+
 export function useSpacesBoot({
-  ready,
   launchCwd,
   home,
   allocId,
@@ -74,13 +108,16 @@ export function useSpacesBoot({
 }: Params) {
   const done = useRef(false);
 
-  useEffect(() => {
-    if (!ready || done.current) return;
+  // Before the first paint: with the saved tabs preloaded, the window opens on them.
+  useLayoutEffect(() => {
+    if (done.current) return;
     done.current = true;
 
     void (async () => {
       try {
-        const { spaces, activeId, states } = await loadAll();
+        const saved = preloaded ?? loadSaved();
+        preloaded = null;
+        const { spaces, activeId, states, authorized } = await saved;
 
         if (spaces.length === 0) {
           const root = launchCwd ?? home ?? null;
@@ -127,19 +164,11 @@ export function useSpacesBoot({
         // Active space must never be empty, else its tab list shows nothing.
         if (!restored.some((t) => t.spaceId === active)) {
           const cwd = freshTabCwd(env, restoredHome, launchCwd, home);
-          restored.push(freshTerminalTab(active, cwd, allocId));
+          const fresh = freshTerminalTab(active, cwd, allocId);
+          restored.push(fresh);
+          await authorizeCwds([fresh], spaces);
         }
-
-        const { awaited, background } = splitBootAuthorizations(
-          uniqueCwds(restored, (id) => envForSpace(id, spaces)),
-        );
-        for (const { cwd, env: cwdEnv } of background)
-          void native.workspaceAuthorize(cwd, cwdEnv).catch(() => {});
-        await Promise.allSettled(
-          awaited.map(({ cwd, env: cwdEnv }) =>
-            native.workspaceAuthorize(cwd, cwdEnv),
-          ),
-        );
+        await authorized;
 
         const initialActiveIndex: Record<string, number> = {};
         for (const [id, st] of states)
@@ -157,7 +186,6 @@ export function useSpacesBoot({
       }
     })();
   }, [
-    ready,
     launchCwd,
     home,
     allocId,

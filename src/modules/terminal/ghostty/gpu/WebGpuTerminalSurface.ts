@@ -1121,6 +1121,12 @@ export class WebGpuTerminalSurface
       this.deferredGridResizeCount += 1;
       return;
     }
+    // The shell has not redrawn for the last size yet: this one is fitted after it did.
+    const { model } = this.options;
+    const deferred =
+      (cols !== model.cols || rows !== model.rows) &&
+      !!model.deferResize?.(() => this.queueFit());
+    if (deferred) return;
     const benchStart = __TERAX_BENCH__ ? performance.now() : 0;
     const outcome = this.resizeSync.request(cols, rows);
     if (__TERAX_BENCH__) {

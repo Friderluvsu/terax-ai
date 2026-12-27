@@ -311,9 +311,18 @@ fn apply_common(
     }
 }
 
+/// A name of its own for every write: shells start side by side, and with a shared one the
+/// first rename takes the file away from the others.
+fn staging_path(path: &std::path::Path) -> std::path::PathBuf {
+    static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let mut name = path.as_os_str().to_owned();
+    name.push(format!(".{}-{n}.__terax_tmp__", std::process::id()));
+    name.into()
+}
+
 #[cfg(unix)]
 mod unix {
-    use std::ffi::OsString;
     use std::fs;
     use std::path::{Path, PathBuf};
 
@@ -572,9 +581,7 @@ mod unix {
             }
         }
         // Atomic replace: a parallel shell startup must never source a half-written file.
-        let mut tmp: OsString = path.as_os_str().to_owned();
-        tmp.push(".__terax_tmp__");
-        let tmp = PathBuf::from(tmp);
+        let tmp = super::staging_path(path);
         fs::write(&tmp, content).map_err(|e| format!("write {}: {e}", tmp.display()))?;
         fs::rename(&tmp, path).map_err(|e| {
             let _ = fs::remove_file(&tmp);
@@ -585,6 +592,24 @@ mod unix {
     #[cfg(test)]
     mod tests {
         use super::*;
+
+        #[test]
+        fn shells_starting_together_all_get_their_scripts() {
+            let dir = tempfile::tempdir().unwrap();
+            for round in 0..50 {
+                let path = dir.path().join(format!("rc{round}"));
+                std::thread::scope(|scope| {
+                    let writers: Vec<_> = (0..8)
+                        .map(|_| scope.spawn(|| write_if_changed(&path, "content")))
+                        .collect();
+                    for writer in writers {
+                        assert_eq!(writer.join().unwrap(), Ok(()));
+                    }
+                });
+                assert_eq!(fs::read_to_string(&path).unwrap(), "content");
+            }
+            assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 50);
+        }
 
         #[test]
         fn classify_maps_known_shells() {
@@ -713,7 +738,6 @@ mod unix {
 
 #[cfg(windows)]
 mod windows {
-    use std::ffi::OsString;
     use std::fs;
     use std::path::{Path, PathBuf};
 
@@ -1115,9 +1139,7 @@ mod windows {
                 return Ok(());
             }
         }
-        let mut tmp: OsString = path.as_os_str().to_owned();
-        tmp.push(".__terax_tmp__");
-        let tmp = PathBuf::from(tmp);
+        let tmp = super::staging_path(path);
         fs::write(&tmp, content).map_err(|e| format!("write {}: {e}", tmp.display()))?;
         fs::rename(&tmp, path).map_err(|e| {
             let _ = fs::remove_file(&tmp);

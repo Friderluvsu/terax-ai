@@ -105,6 +105,16 @@ impl Session {
         self.output.is_closed()
     }
 
+    /// Hands the queued output to the hub, which delivers it to the owner's page.
+    pub(super) fn register(&self, hub: &Hub, id: u32, class: PresentationClass) {
+        hub.submit(Command::Register {
+            id,
+            label: self.owner.clone(),
+            queue: self.output.clone(),
+            class,
+        });
+    }
+
     pub(super) fn close_output(&self) {
         self.output.close();
         #[cfg(unix)]
@@ -222,7 +232,8 @@ pub(super) struct Host {
     pub id: u32,
     pub owner: Arc<str>,
     pub hub: Hub,
-    pub class: PresentationClass,
+    /// `None` keeps the output queued until `Session::register` announces it.
+    pub class: Option<PresentationClass>,
     /// Agent detector transitions (an app event in production).
     pub signal: Arc<dyn Fn(AgentSignal) + Send + Sync>,
     /// Bell and OSC notifications from programs that are not known agents.
@@ -243,7 +254,7 @@ pub fn spawn(
     app: AppHandle,
     owner: Arc<str>,
     hub: Hub,
-    class: PresentationClass,
+    class: Option<PresentationClass>,
     cols: u16,
     rows: u16,
     cwd: Option<String>,
@@ -355,18 +366,12 @@ pub(super) fn spawn_with(
     let (input, mut input_rx) = mpsc::channel::<InputMessage>(INPUT_QUEUE);
     let color_state = Arc::new(ColorState::new(colors));
 
-    hub.submit(Command::Register {
-        id,
-        label: owner.clone(),
-        queue: output.clone(),
-        class,
-    });
     // Until the threads below exist, a failure must not leave the hub holding
     // a queue nobody will ever drain.
     let registration = Registration {
         hub: hub.clone(),
         id,
-        armed: true,
+        armed: class.is_some(),
     };
 
     let session = Arc::new(Session {
@@ -387,6 +392,9 @@ pub(super) fn spawn_with(
         colors: color_state.clone(),
         finished: finished.clone(),
     });
+    if let Some(class) = class {
+        session.register(&hub, id, class);
+    }
 
     // The writer thread owns the PTY input: one ordered queue for keystrokes,
     // pastes and terminal replies, with no per-write task or lock.
@@ -666,7 +674,7 @@ mod tests {
                 id,
                 owner: Arc::from("main"),
                 hub: hub.clone(),
-                class: PresentationClass::Focused,
+                class: Some(PresentationClass::Focused),
                 signal: Arc::new(|_| {}),
                 notify: Arc::new(|_| {}),
                 pane_id: None,
@@ -736,6 +744,30 @@ mod tests {
         );
         reaped.recv_timeout(Duration::from_secs(5)).unwrap();
         assert!(session.finished.load(Ordering::Acquire));
+    }
+
+    #[test]
+    fn a_shell_started_before_the_page_keeps_its_output_until_registered() {
+        let hub = Hub::new();
+        let (mut early, reaped) = host(1, &hub);
+        early.class = None;
+        let session =
+            spawn_with(early, PtySize::default(), || Ok(sh("printf early; exit 3"))).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while session.output.diagnostics().pending_bytes < 5 {
+            assert!(Instant::now() < deadline, "the reader runs before the page");
+            thread::sleep(Duration::from_millis(5));
+        }
+        // The page load that follows resets the window's stream.
+        hub.submit(Command::ResetWebview {
+            label: Arc::from("main"),
+        });
+        let mut frontend = Frontend::open(&hub, "main");
+        session.register(&hub, 1, PresentationClass::Focused);
+        frontend.run_until_exit(1, &session);
+        assert_eq!(String::from_utf8_lossy(&frontend.received), "early");
+        assert_eq!(frontend.exit, Some(3));
+        reaped.recv_timeout(Duration::from_secs(5)).unwrap();
     }
 
     #[test]

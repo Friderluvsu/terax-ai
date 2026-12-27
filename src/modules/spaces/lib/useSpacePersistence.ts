@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef } from "react";
 import type { Tab } from "@/modules/tabs";
 import { isSerializableTab, serializeTabs } from "./serialize";
+import { rememberStartupShells } from "./startupShells";
 import { saveState } from "./store";
 import { useSpaces } from "./useSpaces";
 
@@ -68,6 +69,7 @@ export function useSpacePersistence({
       last.current.set(spaceId, { json, activeTabIndex });
       void saveState(spaceId, { tabs: serialized, activeTabIndex });
     }
+    rememberStartupShells(snap.activeSpaceId, snap.tabs, snap.activeId);
   }, []);
 
   useEffect(() => {

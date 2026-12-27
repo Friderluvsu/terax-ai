@@ -213,6 +213,7 @@ _terax_zshrc_setup() {
     fi
     _terax_end_pending=1
     _terax_ensure_line_init
+    _terax_ensure_keep_colors
     printf '\e]133;A\e\\'
   }
 
@@ -263,6 +264,60 @@ _terax_zshrc_setup() {
       }
       zle -N zle-line-init _terax_line_init_chain
     fi
+  }
+
+  # zsh-syntax-highlighting drops its colors before every redraw and, while more
+  # keys are waiting, returns without new ones: fast typing flashes the whole
+  # line in the default color. Until it catches up, keep the colors it had, moved
+  # along with the edit. Runs after its hook; zsh 5.9 tags each entry's owner.
+  _terax_keep_colors() {
+    emulate -L zsh
+    local tag='memo=zsh-syntax-highlighting' entry rest inserted
+    local -a kept
+    local -i from to old new shift
+    kept=("${(@M)region_highlight:#*$tag*}")
+    if (( ! $#kept && $#_terax_colors && (KEYS_QUEUED_COUNT > 0 || PENDING > 0) )) \
+       && [[ "$RBUFFER" == "$_terax_colors_right" ]] \
+       && ! (( ${ZSH_HIGHLIGHT_MAXLENGTH:-0} && $#BUFFER > ${ZSH_HIGHLIGHT_MAXLENGTH:-0} )); then
+      old=$_terax_colors_cursor new=$CURSOR
+      shift=$(( new - old ))
+      # A word grows with what is typed at its end, up to the next separator.
+      (( shift > 0 )) && inserted="${LBUFFER[old+1,-1]}"
+      inserted="${inserted%%[[:space:];|&<>()]*}"
+      for entry in "${_terax_colors[@]}"; do
+        from=${entry%% *} rest="${entry#* }"
+        to=${rest%% *} rest="${rest#* }"
+        if (( from >= old && from > 0 )); then
+          (( from += shift, to += shift ))
+        elif (( to > old )); then
+          (( to += shift ))
+        elif (( to == old && shift > 0 )); then
+          (( to += $#inserted ))
+        elif (( to > new )); then
+          to=$new
+        fi
+        (( to > from )) && kept+=("$from $to $rest")
+      done
+      region_highlight+=("${kept[@]}")
+    fi
+    _terax_colors=("${kept[@]}")
+    _terax_colors_right="$RBUFFER"
+    _terax_colors_cursor=$CURSOR
+    return 0
+  }
+
+  _terax_ensure_keep_colors() {
+    emulate -L zsh
+    (( $+functions[_zsh_highlight__zle-line-pre-redraw] )) || return 0
+    local -a hooks
+    zstyle -g hooks zle-line-pre-redraw widgets
+    [[ "${hooks[-1]-}" == (<->:|)_terax_keep_colors ]] && return 0
+    typeset -ga _terax_colors
+    typeset -g _terax_colors_right=
+    typeset -gi _terax_colors_cursor=0
+    autoload -Uz add-zle-hook-widget
+    add-zle-hook-widget -d line-pre-redraw _terax_keep_colors
+    add-zle-hook-widget line-pre-redraw _terax_keep_colors
   }
 
   _terax_preexec() {

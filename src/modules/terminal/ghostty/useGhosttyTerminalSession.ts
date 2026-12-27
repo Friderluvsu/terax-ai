@@ -1,3 +1,8 @@
+import { firstTerminalHasOutput } from "@/lib/startupGate";
+import {
+  fitTerminalViewport,
+  TERMINAL_RIGHT_GUTTER_CSS_PX,
+} from "@/modules/terminal/ghostty/gpu/TerminalFit";
 import type { StyledScreen } from "@/modules/terminal/ghostty/core/styledViewport";
 import type { WorkspaceEnv } from "@/modules/workspace";
 import { loadSessionRenderer } from "@/modules/terminal/ghostty/loadSessionRenderer";
@@ -61,7 +66,9 @@ import {
   fontSpecKey,
   measureTerminalFont,
   readTerminalGpuTheme,
+  type TerminalGpuTheme,
   rgbToInt,
+  type TerminalFontMetrics,
   type TerminalFontSpec,
 } from "./gpu/terminalVisuals";
 
@@ -561,6 +568,13 @@ export function ghosttyStyledScreenForLeaf(
   };
 }
 
+export function ghosttyGridForLeaf(
+  leafId: number,
+): { cols: number; rows: number } | null {
+  const model = sessions.get(leafId)?.model;
+  return model ? { cols: model.cols, rows: model.rows } : null;
+}
+
 export function ghosttyCwdForLeaf(leafId: number): string | null {
   return sessions.get(leafId)?.lastCwd ?? null;
 }
@@ -867,8 +881,7 @@ async function initializeSessionGeneration(
   const model = await coreRuntime.createModel({
     leafId: session.leafId,
     backend: session.backend,
-    cols: DEFAULT_COLS,
-    rows: DEFAULT_ROWS,
+    ...paneGrid(session, metrics),
     config: {
       scrollbackLimit: preferences.terminalScrollback,
       fgColor: rgbToInt(theme.foreground),
@@ -915,6 +928,94 @@ async function initializeSessionGeneration(
     return;
   }
 
+  // The shell starts beside the surface, so its prompt can be in the first frame.
+  const startCols = model.cols;
+  const startRows = model.rows;
+  const opening = openPty(
+    startCols,
+    startRows,
+    {
+      onData: (bytes) => {
+        if (session.model === model && generation === session.generation) {
+          mark("firstOutputMs");
+          model.write(bytes);
+          firstTerminalHasOutput();
+          ghosttyBlocks(session.leafId)?.changed();
+        }
+      },
+      onExit: (code) => {
+        if (session.disposed || generation !== session.generation) return;
+        session.shellExited = true;
+        session.cancelFocusRetry?.();
+        session.writer.detach();
+        session.pty = null;
+        session.callbacks.onExit?.(code);
+      },
+    },
+    session.initialCwd,
+    !!ghosttyBlocks(session.leafId),
+    preferences.terminalShell || undefined,
+    session.leafId,
+    theme,
+    session.env,
+    preferences.sshRemoteShellIntegration,
+  );
+  // Reported where it is awaited; until then the surface may still be starting.
+  opening.catch(() => {});
+  let surfaceReady = false;
+  try {
+    surfaceReady = await startSessionSurface(
+      session,
+      generation,
+      model,
+      metrics,
+      theme,
+      { mark, textMotionReady, webGpuPreload },
+    );
+  } finally {
+    if (!surfaceReady) void opening.then((pty) => pty.close()).catch(() => {});
+  }
+  if (!surfaceReady) return;
+  const pty = await opening;
+  if (session.disposed || generation !== session.generation) {
+    await pty.close();
+    return;
+  }
+  if (session.shellExited) {
+    await pty.close();
+    return;
+  }
+  mark("ptyReadyMs");
+  session.pty = pty;
+  session.writer.attach(pty);
+  if (model.cols !== startCols || model.rows !== startRows) {
+    session.ptyResize.send(model.cols, model.rows);
+  }
+  // The theme can change while fonts, WASM and the renderer load; a change
+  // before the PTY was attached found no PTY to tell, so look again.
+  if (JSON.stringify(readTerminalGpuTheme()) !== JSON.stringify(theme)) {
+    applyThemeToSession(session);
+  }
+}
+
+/** Creates the pane's surface and puts it on screen; false when the session moved on. */
+async function startSessionSurface(
+  session: GhosttySession,
+  generation: number,
+  model: GhosttyTerminalModelApi,
+  metrics: TerminalFontMetrics,
+  theme: TerminalGpuTheme,
+  {
+    mark,
+    textMotionReady,
+    webGpuPreload,
+  }: {
+    mark: (key: keyof Omit<GhosttyStartupTimings, "startedAt">) => void;
+    textMotionReady: Promise<void>;
+    webGpuPreload: { error: Error | null };
+  },
+): Promise<boolean> {
+  const preferences = usePreferencesStore.getState();
   const surfaceBaseOptions: GhosttySurfaceBaseOptions = {
     model,
     metrics,
@@ -996,7 +1097,7 @@ async function initializeSessionGeneration(
           renderer.WebGlTerminalSurface,
         ),
     );
-    if (!surface) return;
+    if (!surface) return false;
   }
   if (webGpuPreload.error) {
     console.warn(
@@ -1007,7 +1108,7 @@ async function initializeSessionGeneration(
   if (session.disposed || generation !== session.generation) {
     surface.dispose();
     model.dispose();
-    return;
+    return false;
   }
   mark("surfaceReadyMs");
   session.surface = surface;
@@ -1029,7 +1130,7 @@ async function initializeSessionGeneration(
           `WebGPU surface attachment failed (${toError(error).message}); WebGL fallback also failed (${toError(fallbackError).message})`,
         );
       }
-      if (!surface) return;
+      if (!surface) return false;
       webGpuFallbackStarted = true;
       console.warn(
         "[terax] WebGPU surface attachment failed; preserved the Ghostty session with WebGL:",
@@ -1038,56 +1139,7 @@ async function initializeSessionGeneration(
     }
   }
   session.callbacks.onSearchReady?.(surface.searchController());
-
-  const startCols = model.cols;
-  const startRows = model.rows;
-  const pty = await openPty(
-    startCols,
-    startRows,
-    {
-      onData: (bytes) => {
-        if (!session.disposed && generation === session.generation) {
-          mark("firstOutputMs");
-          model.write(bytes);
-          ghosttyBlocks(session.leafId)?.changed();
-        }
-      },
-      onExit: (code) => {
-        if (session.disposed || generation !== session.generation) return;
-        session.shellExited = true;
-        session.cancelFocusRetry?.();
-        session.writer.detach();
-        session.pty = null;
-        session.callbacks.onExit?.(code);
-      },
-    },
-    session.initialCwd,
-    !!ghosttyBlocks(session.leafId),
-    preferences.terminalShell || undefined,
-    session.leafId,
-    theme,
-    session.env,
-    preferences.sshRemoteShellIntegration,
-  );
-  if (session.disposed || generation !== session.generation) {
-    await pty.close();
-    return;
-  }
-  if (session.shellExited) {
-    await pty.close();
-    return;
-  }
-  mark("ptyReadyMs");
-  session.pty = pty;
-  session.writer.attach(pty);
-  if (model.cols !== startCols || model.rows !== startRows) {
-    session.ptyResize.send(model.cols, model.rows);
-  }
-  // The theme can change while fonts, WASM and the renderer load; a change
-  // before the PTY was attached found no PTY to tell, so look again.
-  if (JSON.stringify(readTerminalGpuTheme()) !== JSON.stringify(theme)) {
-    applyThemeToSession(session);
-  }
+  return true;
 }
 
 function cellClickDeps(
@@ -1405,6 +1457,30 @@ function logSurfaceError(backend: GhosttyBackend, error: Error): void {
 
 function toError(error: unknown): Error {
   return error instanceof Error ? error : new Error(String(error));
+}
+
+/**
+ * The grid the pane will have. The surface only fits once the window is on screen, and at
+ * launch the shell starts before that: at another size it would print its prompt twice.
+ */
+function paneGrid(
+  session: GhosttySession,
+  metrics: TerminalFontMetrics,
+): { cols: number; rows: number } {
+  const host = session.visible ? session.container : null;
+  const bounds = host?.getBoundingClientRect();
+  const fit =
+    bounds &&
+    fitTerminalViewport(
+      bounds.width,
+      bounds.height,
+      metrics,
+      undefined,
+      TERMINAL_RIGHT_GUTTER_CSS_PX,
+    );
+  return fit
+    ? { cols: fit.cols, rows: fit.rows }
+    : { cols: DEFAULT_COLS, rows: DEFAULT_ROWS };
 }
 
 function createStartupTimings(): GhosttyStartupTimings {

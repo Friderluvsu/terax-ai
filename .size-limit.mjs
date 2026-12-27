@@ -16,7 +16,7 @@ export default [
   {
     name: "total client JS",
     path: ["dist/assets/*.js"],
-    limit: "1610 KB",
+    limit: "1614 KB",
     gzip: true,
   },
   {
@@ -26,7 +26,7 @@ export default [
       "dist/assets/TerminalFitQueue-*.js",
       "dist/assets/ghostty-vt-*.js",
     ],
-    limit: "77 KB",
+    limit: "77.5 KB",
     gzip: true,
   },
   {

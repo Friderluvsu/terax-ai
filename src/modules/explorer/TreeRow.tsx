@@ -199,7 +199,9 @@ export function StatusRow({
     <div
       className={cn(
         "h-6 truncate px-2 text-[11px] leading-6",
-        tone === "error" ? "text-destructive" : "text-muted-foreground",
+        tone === "error"
+          ? "text-destructive"
+          : "terax-late-in text-muted-foreground",
       )}
       style={{ paddingLeft: 6 + depth * 12 + 18 }}
     >

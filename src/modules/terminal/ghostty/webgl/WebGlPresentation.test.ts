@@ -34,13 +34,14 @@ it("keeps unchanged WebGL frames idle, retains cursor buffers, and presents cach
   const renderer = new WebGlCellRenderer();
   const cursor = { x: 0, y: 0, visible: true, blinking: false, style: "block" };
   let background = 0;
+  let grid = { cols: 80, rows: 24 };
   const model = {
     cols: 80,
     rows: 24,
     cursor: () => cursor,
     viewportOriginLine: () => 0,
     renderCells: () => ({
-      length: 80 * 24,
+      length: grid.cols * grid.rows,
       width: () => 1,
       flags: () => 0,
       codepoint: () => 0,
@@ -164,6 +165,23 @@ it("keeps unchanged WebGL frames idle, retains cursor buffers, and presents cach
         (call) => call[1] instanceof Float32Array && call[1].length === 9,
       ),
     ).toBe(true);
+
+    // A narrower grid keeps the larger canvas, and its cells keep their size in it.
+    grid = { cols: 60, rows: 10 };
+    renderer.resize(60, 10);
+    renderer.render({ ...frame, damage: { kind: "full" } });
+    expect(renderer.canvas.width).toBeGreaterThan(60 * 8);
+    expect(methods.get("viewport")?.mock.lastCall).toEqual([
+      0,
+      renderer.canvas.height - 10 * 16,
+      60 * 8,
+      10 * 16,
+    ]);
+    expect(methods.get("uniform2f")?.mock.calls).toContainEqual([
+      expect.anything(),
+      60 * 8,
+      10 * 16,
+    ]);
   } finally {
     renderer.dispose();
   }

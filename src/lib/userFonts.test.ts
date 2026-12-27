@@ -56,12 +56,16 @@ describe("ensureUserFonts", () => {
     const added = stubFonts();
     invoke.mockImplementation(
       async (cmd: string, args: { family?: string }) => {
-        if (cmd === "fonts_resolve") {
-          return args.family === "JetBrainsMono"
-            ? { family: "JetBrains Mono", faces: [face(1, 400), face(2, 700)] }
-            : { family: "X Nerd Font", faces: [face(3, 400)] };
+        if (cmd === "fonts_plan") {
+          expect(args.family).toBe("JetBrainsMono");
+          return {
+            named: {
+              family: "JetBrains Mono",
+              faces: [face(1, 400), face(2, 700)],
+            },
+            nerd: { family: "X Nerd Font", faces: [face(3, 400)] },
+          };
         }
-        if (cmd === "fonts_nerd_fallback") return "X Nerd Font";
         return new ArrayBuffer(4);
       },
     );
@@ -97,9 +101,11 @@ describe("ensureUserFonts", () => {
   it("uses the installed nerd font for an empty setting", async () => {
     stubFonts();
     invoke.mockImplementation(async (cmd: string) => {
-      if (cmd === "fonts_nerd_fallback") return "X Nerd Font";
-      if (cmd === "fonts_resolve")
-        return { family: "X Nerd Font", faces: [face(3, 400)] };
+      if (cmd === "fonts_plan")
+        return {
+          named: null,
+          nerd: { family: "X Nerd Font", faces: [face(3, 400)] },
+        };
       return new ArrayBuffer(4);
     });
     const { ensureUserFonts } = await import("./userFonts");
@@ -111,9 +117,14 @@ describe("ensureUserFonts", () => {
   it("keeps the version when a second weight adds nothing new", async () => {
     stubFonts();
     invoke.mockImplementation(async (cmd: string) => {
-      if (cmd === "fonts_resolve")
-        return { family: "X Nerd Font", faces: [face(3, 400), face(4, 700)] };
-      if (cmd === "fonts_nerd_fallback") return null;
+      if (cmd === "fonts_plan")
+        return {
+          named: {
+            family: "X Nerd Font",
+            faces: [face(3, 400), face(4, 700)],
+          },
+          nerd: null,
+        };
       return new ArrayBuffer(4);
     });
     const { ensureUserFonts, getUserFontsVersion } = await import(

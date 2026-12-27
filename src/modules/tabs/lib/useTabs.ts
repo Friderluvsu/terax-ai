@@ -328,6 +328,11 @@ function titleFromUrl(url: string): string {
   }
 }
 
+/**
+ * Restored tabs and panes are numbered from here (the initial tab holds 1 and 2), so a
+ * launch can tell which ids the next one will use (`startupShells`).
+ */
+export const FIRST_RESTORED_ID = 3;
 export const DEFAULT_SPACE_ID = "default";
 
 // Returns the tab at position `idx` within the given space, or undefined when
@@ -700,7 +705,7 @@ export function useTabs(initial?: Partial<TerminalTab>) {
   const [activeId, renderActiveId] = useState(1);
   // Gates warming until boot resolves the restore, so no shell spawns before it.
   const [booted, setBooted] = useState(false);
-  const nextIdRef = useRef(3);
+  const nextIdRef = useRef(FIRST_RESTORED_ID);
   const activeSpaceIdRef = useRef(DEFAULT_SPACE_ID);
   const tabsRef = useRef(tabs);
   const activeIdRef = useRef(activeId);
@@ -740,7 +745,12 @@ export function useTabs(initial?: Partial<TerminalTab>) {
     [setTabs],
   );
 
-  const allocId = useCallback(() => nextIdRef.current++, []);
+  const allocId = useCallback(() => {
+    // React Compiler turns `return ref.current++` into the incremented value.
+    const id = nextIdRef.current;
+    nextIdRef.current = id + 1;
+    return id;
+  }, []);
 
   const markBooted = useCallback(() => setBooted(true), []);
 

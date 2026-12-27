@@ -9,6 +9,7 @@ describe("slideSidebar", () => {
     vi.useFakeTimers();
     attrs.clear();
     const parentElement = {
+      style: { setProperty: () => {} },
       setAttribute: (name: string) => attrs.add(name),
       removeAttribute: (name: string) => attrs.delete(name),
     };
@@ -21,7 +22,7 @@ describe("slideSidebar", () => {
   });
 
   it("holds terminal grids only while the sidebar slides", () => {
-    slideSidebar(true);
+    slideSidebar(true, 260);
     expect(attrs.has("data-sliding")).toBe(true);
     expect(terminalResizeInteractionActive()).toBe(true);
     vi.runAllTimers();
@@ -31,9 +32,9 @@ describe("slideSidebar", () => {
   });
 
   it("reports the new direction when reversed midway", () => {
-    slideSidebar(true);
+    slideSidebar(true, 260);
     vi.advanceTimersByTime(100);
-    slideSidebar(false);
+    slideSidebar(false, 260);
     expect(slidingToCollapsed()).toBe(false);
     vi.advanceTimersByTime(200);
     expect(terminalResizeInteractionActive()).toBe(true);

@@ -108,6 +108,8 @@ type AdaptedGhosttyTerminalModelOptions = GhosttyTerminalModelOptions & {
  * linear memory (scrollback included) is returned to the operating system once
  * the caller also drops its reference to the model.
  */
+const promptEncoder = new TextEncoder();
+
 export class AdaptedGhosttyTerminalModel implements GhosttyTerminalModelApi {
   readonly backend: GhosttyTerminalModelOptions["backend"];
   /** Scrollback bytes the configuration asks for, before the global budget. */
@@ -339,6 +341,7 @@ export class AdaptedGhosttyTerminalModel implements GhosttyTerminalModelApi {
     validateDimensions(cols, rows);
     if (cols === this.colsValue && rows === this.rowsValue) return;
 
+    if (cols !== this.colsValue) this.blankPromptLine();
     this.terminal.resize(cols, rows);
     this.blockMatch = null;
     this.colsValue = cols;
@@ -351,6 +354,37 @@ export class AdaptedGhosttyTerminalModel implements GhosttyTerminalModelApi {
     // prints it again (or the deadline), instead of presenting it blank.
     this.resizePromptHold.resized(this.modesValue.alternateScreen);
     this.notifyDamage();
+  }
+
+  /**
+   * Empties the line being typed before a new width reflows it. The shell prints it again on
+   * SIGWINCH, moving up by the rows it had at the old width; reflowed text would sit on more
+   * or fewer rows than that, so the redraw would leave a copy behind or erase output above.
+   * Blank, unwrapped rows keep the cursor exactly where the shell believes it is.
+   */
+  private blankPromptLine(): void {
+    if (
+      !this.resizePromptHold.promptVisible ||
+      this.modesValue.alternateScreen ||
+      this.scrollPosition().offset !== 0
+    )
+      return;
+    const { y } = this.cursor();
+    const origin = this.viewportOriginLine();
+    const lines = this.readBufferLines(origin, origin + y);
+    let above = 0;
+    while (above < y && lines.get(origin + y - above)?.wrapped) above += 1;
+    const erase = "\r\x1b[2K";
+    this.feed(
+      promptEncoder.encode(
+        `\x1b[J${erase}${`\x1b[A${erase}`.repeat(above)}${above > 0 ? `\x1b[${above}B` : ""}`,
+      ),
+    );
+  }
+
+  /** See `ResizePromptHold.deferUntilRedrawn`. */
+  deferResize(next: () => void): boolean {
+    return this.resizePromptHold.deferUntilRedrawn(next);
   }
 
   setPixelSize(widthPx: number, heightPx: number): void {

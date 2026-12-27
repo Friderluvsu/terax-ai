@@ -25,6 +25,7 @@ import {
   paneCardRadii,
   paneGapPx,
 } from "./lib/paneGap";
+import { useSplitGroupKey } from "./lib/splitGroupKey";
 import { useLeafSubagents, useSubagentRail } from "./lib/subagentRail";
 import {
   firstLeafSlotId,
@@ -154,13 +155,17 @@ export function PaneTreeView(props: Props) {
     return (
       // The cell clips the card's outline shadow, which paints the gap colour
       // into the corners its rounding leaves (DOM above the terminal canvas
-      // cannot paint a background behind the card's transparent body).
+      // cannot paint a background behind the card's transparent body). With
+      // several panes half a pixel keeps the border off the clip's edge: WebKit
+      // does not repaint an edge that rounds past it, so at some sizes the focus
+      // colour stayed on one side of the pane that lost it.
       <div
         data-lone={lone || undefined}
         data-zoomed={isZoomed || undefined}
         className={cn(
           outer,
           "group/cell @container/cell flex overflow-hidden",
+          !lone && "p-[0.5px]",
           !hidden && "terax-unveil",
         )}
       >
@@ -180,7 +185,10 @@ export function PaneTreeView(props: Props) {
               .join(" "),
           }}
           className={cn(
-            "relative flex h-full min-w-0 flex-1 flex-col border shadow-[0_0_0_6px_var(--pane-canvas)] transition-colors duration-[var(--dur-fast)]",
+            "relative flex h-full min-w-0 flex-1 flex-col border transition-colors duration-[var(--dur-fast)]",
+            lone || !flush
+              ? "shadow-[0_0_0_6px_var(--pane-canvas)]"
+              : "shadow-[0_0_0_6px_var(--terminal-background,var(--background))]",
             // The focus colour only tells panes apart, so one shown alone
             // (a lone pane, or the zoomed one) keeps the plain border. Without
             // gaps the panes form one sheet and only the focused one is outlined.
@@ -221,8 +229,17 @@ export function PaneTreeView(props: Props) {
     );
   }
 
+  return <PaneSplit {...props} node={node} />;
+}
+
+function PaneSplit(
+  props: Omit<Props, "node"> & { node: Extract<PaneNode, { kind: "split" }> },
+) {
+  const { node } = props;
+  const groupKey = useSplitGroupKey(node.children.map(firstLeafSlotId));
   return (
     <ResizablePanelGroup
+      key={groupKey}
       orientation={node.dir === "row" ? "horizontal" : "vertical"}
     >
       {node.children.map((child, i) => {

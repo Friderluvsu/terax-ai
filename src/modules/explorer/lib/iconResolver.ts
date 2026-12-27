@@ -3,6 +3,7 @@
 // a file icon (terminal-only, explorer closed) pays nothing for it. Until the
 // engine arrives every lookup returns "" and callers render a same-size blank
 // slot; once it has loaded, lookups are synchronous and subscribers re-render.
+import { afterFirstTerminal } from "@/lib/startupGate";
 import type { IconEngine } from "./iconEngine";
 
 let engine: IconEngine | null = null;
@@ -12,18 +13,21 @@ const listeners = new Set<() => void>();
 /** Starts (once) loading the icon set. Resolves when icons are synchronous. */
 export function preloadFileIcons(): Promise<void> {
   if (engine) return Promise.resolve();
-  loading ??= import("./iconEngine").then(
-    (mod) => {
-      engine = mod.iconEngine;
-      loading = null;
-      for (const listener of [...listeners]) listener();
-    },
-    (error: unknown) => {
-      // Allow a retry on the next demand instead of caching the failure.
-      loading = null;
-      console.warn("[terax] file icons failed to load:", error);
-    },
-  );
+  // Evaluating the set blocks the page for about 100 ms; a launch shows its terminal first.
+  loading ??= afterFirstTerminal()
+    .then(() => import("./iconEngine"))
+    .then(
+      (mod) => {
+        engine = mod.iconEngine;
+        loading = null;
+        for (const listener of [...listeners]) listener();
+      },
+      (error: unknown) => {
+        // Allow a retry on the next demand instead of caching the failure.
+        loading = null;
+        console.warn("[terax] file icons failed to load:", error);
+      },
+    );
   return loading;
 }
 
